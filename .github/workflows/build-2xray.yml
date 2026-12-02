@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 60
     env:
       GOARCH: amd64
+      BUILD_NUMBER: ${{ github.run_number }}
       ONEXRAY_WINDOWS_ARCH: x64
       INNO_SETUP_MAJOR: "7"
       INNO_SETUP_MINOR: "0"
