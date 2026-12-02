@@ -23,6 +23,7 @@ abstract final class RoutingDns {
     RoutingDnsSettings? settings,
     bool directEnabled = true,
     bool directDefault = false,
+    bool fakeBlocked = false,
   }) {
     final queryStrategy = ipv6 ? 'UseIP' : 'UseIPv4';
     final options =
@@ -48,7 +49,8 @@ abstract final class RoutingDns {
             (rule.domain?.isNotEmpty ?? false) &&
             ((hasDirect && rule.outboundTag == 'direct') ||
                 rule.balancerTag == 'proxy' ||
-                rule.outboundTag == 'proxy'))
+                rule.outboundTag == 'proxy' ||
+                (fakeBlocked && fakeDns && rule.outboundTag == 'block')))
           (
             direct: rule.outboundTag == 'direct',
             domains: rule.domain!.toSet().toList(),

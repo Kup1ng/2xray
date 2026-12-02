@@ -120,6 +120,31 @@ class SmartModeCard extends StatelessWidget {
                         ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (direct) ...[
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    key: const ValueKey('smart-split-tunnel'),
+                    contentPadding: EdgeInsets.zero,
+                    value: state.draft.splitTunnel,
+                    onChanged: enabled
+                        ? (value) => controller.update('splitTunnel', value)
+                        : null,
+                    title: Text(
+                      smartText(
+                        context,
+                        'Split tunnel (for PacketRaft and games)',
+                        'Split tunnel (برای PacketRaft و بازی‌ها)',
+                      ),
+                    ),
+                    subtitle: Text(
+                      smartText(
+                        context,
+                        'Only Proxy/Block domains and IPs enter the VPN; all other traffic skips it completely, so PacketRaft, games and anti-cheat see the normal network. Discord, Telegram, Steam, Docker, Claude, VS Code and Git app rules get their domains automatically; for other apps add Domain or IP rules.',
+                        'فقط دامنه‌ها و آی‌پی‌های «پروکسی/بلاک» وارد VPN می‌شوند و بقیه ترافیک اصلاً از VPN رد نمی‌شود؛ پس PacketRaft و بازی‌ها و آنتی‌چیت شبکه عادی را می‌بینند. برای برنامه‌های Discord، Telegram، Steam، Docker، Claude، VS Code و Git دامنه‌هایشان خودکار اضافه می‌شود؛ برای برنامه‌های دیگر قانون دامنه یا آی‌پی اضافه کنید.',
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

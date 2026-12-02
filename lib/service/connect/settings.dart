@@ -140,6 +140,12 @@ class SmartRoutingSettings {
   /// 2xray user rules (domain, IP, country or app), without a count limit.
   final List<SmartCustomRule> customRules;
 
+  /// 2xray split tunnel (None mode only): the TUN routes only proxied/blocked
+  /// destinations, so everything else (games, PacketRaft) never enters it.
+  final bool splitTunnel;
+
+  bool get effectiveSplitTunnel => defaultDirect && splitTunnel;
+
   bool get hasCnDirect =>
       directRegions.any((code) => code.toUpperCase() == 'CN');
 
@@ -161,6 +167,7 @@ class SmartRoutingSettings {
     this.blockAds = false,
     this.defaultDirect = false,
     Iterable<SmartCustomRule> customRules = const [],
+    this.splitTunnel = false,
   }) : dns = directDnsAddress == null
            ? dns
            : dns.withDirectAddress(directDnsAddress),
@@ -196,6 +203,7 @@ class SmartRoutingSettings {
         fragment: value['fragment'] as bool? ?? false,
         blockAds: value['blockAds'] as bool? ?? false,
         defaultDirect: value['defaultDirect'] as bool? ?? false,
+        splitTunnel: value['splitTunnel'] as bool? ?? false,
         customRules: [
           for (final rule in value['customRules'] as List? ?? const [])
             if (rule is Map)
@@ -219,6 +227,7 @@ class SmartRoutingSettings {
     'fragment': fragment,
     'blockAds': blockAds,
     'defaultDirect': defaultDirect,
+    'splitTunnel': splitTunnel,
     'customRules': [for (final rule in customRules) rule.toJson()],
   };
 

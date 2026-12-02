@@ -237,6 +237,7 @@ class SmartRoutingEditorService {
         'fakeDns': value.fakeDns,
         'fragment': value.fragment,
         'defaultDirect': value.defaultDirect,
+        'splitTunnel': value.effectiveSplitTunnel,
         'entryCount': original.selection.kind == SelectionKind.server
             ? 1
             : value.entryCount,

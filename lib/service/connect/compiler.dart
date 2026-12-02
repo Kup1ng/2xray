@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/db/database/enum.dart';
@@ -11,6 +12,7 @@ import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/connect/dialing.dart';
 import 'package:onexray/service/connect/runtime_network_policy.dart';
 import 'package:onexray/service/connect/routing/region_catalog.dart';
+import 'package:onexray/service/connect/routing/geoip_cidrs.dart';
 import 'package:onexray/service/connect/routing/custom/state.dart';
 import 'package:onexray/service/connect/routing/custom/configuration.dart';
 import 'package:onexray/service/connect/routing/custom/advanced.dart';
@@ -274,6 +276,8 @@ class ConnectionCompiler {
     SmartRoutingSettings smart,
     RegionCatalog regions, {
     required ConnectionPlatform platform,
+    bool splitTunnel = false,
+    Set<String> installedGeosite = const {},
   }) {
     final domains = <String>{
       if (smart.directPrivate) 'geosite:PRIVATE',
@@ -286,7 +290,12 @@ class ConnectionCompiler {
       ...regions.ipRules(smart.directRegions),
     }.toList();
     return [
-      ...customSmartRules(smart, regions),
+      ...customSmartRules(
+        smart,
+        regions,
+        splitTunnel: splitTunnel,
+        installedGeosite: installedGeosite,
+      ),
       if (smart.blockAds)
         XrayRoutingRule(
           ruleTag: 'app-smart-ads',
@@ -323,11 +332,79 @@ class ConnectionCompiler {
     ];
   }
 
+  /// Telegram connects to its data centers by IP, without DNS.
+  static const _telegramCidrs = [
+    '91.105.192.0/23',
+    '91.108.4.0/22',
+    '91.108.8.0/22',
+    '91.108.12.0/22',
+    '91.108.16.0/22',
+    '91.108.20.0/22',
+    '91.108.56.0/22',
+    '95.161.64.0/20',
+    '149.154.160.0/20',
+    '185.76.151.0/24',
+    '2001:67c:4e8::/48',
+    '2001:b28:f23c::/47',
+    '2001:b28:f23f::/48',
+    '2a0a:f280:203::/48',
+  ];
+
+  /// 2xray split tunnel: an App rule only sees traffic that enters the TUN,
+  /// so well-known apps also get their domain categories and IP ranges.
+  static ({List<String> sites, List<String> cidrs}) _appDestinations(
+    String processName,
+  ) {
+    var name = processName.toLowerCase();
+    if (name.endsWith('.exe')) name = name.substring(0, name.length - 4);
+    if (name.startsWith('discord')) {
+      return (sites: const ['discord'], cidrs: const ['66.22.192.0/18']);
+    }
+    if (name.startsWith('telegram') || name == 'ayugram' || name == 'kotatogram') {
+      return (sites: const ['telegram'], cidrs: _telegramCidrs);
+    }
+    if (name.startsWith('steam')) {
+      return (sites: const ['steam'], cidrs: const <String>[]);
+    }
+    if (name.contains('docker')) {
+      return (sites: const ['docker'], cidrs: const <String>[]);
+    }
+    if (name == 'claude') {
+      return (sites: const ['anthropic'], cidrs: const <String>[]);
+    }
+    if (name == 'code' || name == 'cursor' || name == 'windsurf') {
+      return (sites: const ['github'], cidrs: const <String>[]);
+    }
+    if (name == 'git' || name == 'gh' || name == 'github desktop') {
+      return (sites: const ['github'], cidrs: const <String>[]);
+    }
+    return (sites: const <String>[], cidrs: const <String>[]);
+  }
+
+  /// Installed geosite codes (upper case) from the Geodata index.
+  static Set<String> installedGeositeCodes() {
+    try {
+      final file = File(
+        '${VpnConstants.datDir}${Platform.pathSeparator}geosite.json',
+      );
+      return {
+        for (final code in RegionCatalog.codesFromIndex(
+          jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
+        ))
+          code.toUpperCase(),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// 2xray user rules, in the user's order, ahead of built-in categories.
   static List<XrayRoutingRule> customSmartRules(
     SmartRoutingSettings smart,
-    RegionCatalog regions,
-  ) {
+    RegionCatalog regions, {
+    bool splitTunnel = false,
+    Set<String> installedGeosite = const {},
+  }) {
     final result = <XrayRoutingRule>[];
     for (final (index, rule) in smart.customRules.indexed) {
       if (rule.value.trim().isEmpty) continue;
@@ -359,6 +436,28 @@ class ConnectionCompiler {
           final names = rule.processMatchers();
           if (names.isEmpty) continue;
           result.add(target(XrayRoutingRule(ruleTag: tag, process: names)));
+          if (splitTunnel && rule.action != SmartRuleAction.direct) {
+            final known = _appDestinations(
+              SmartCustomRule.processName(rule.value),
+            );
+            final sites = [
+              for (final site in known.sites)
+                if (installedGeosite.contains(site.toUpperCase()))
+                  'geosite:$site',
+            ];
+            if (sites.isNotEmpty) {
+              result.add(
+                target(XrayRoutingRule(ruleTag: '$tag-site', domain: sites)),
+              );
+            }
+            if (known.cidrs.isNotEmpty) {
+              result.add(
+                target(
+                  XrayRoutingRule(ruleTag: '$tag-ip', ip: List.of(known.cidrs)),
+                ),
+              );
+            }
+          }
         case SmartRuleType.region:
           final code = rule.value.trim().toUpperCase();
           final domains = regions.domainRules([code]);
@@ -478,6 +577,12 @@ class ConnectionCompiler {
       final directDefault =
           settings.trafficMode == TrafficMode.smart &&
           settings.smart.defaultDirect;
+      final splitTunnel =
+          directDefault &&
+          settings.smart.splitTunnel &&
+          !options.usesSocksInbound &&
+          (options.platform == ConnectionPlatform.windows ||
+              options.platform == ConnectionPlatform.linux);
       final routeApns =
           options.platform == ConnectionPlatform.ios &&
           options.apnsProxyPreset &&
@@ -485,7 +590,15 @@ class ConnectionCompiler {
       final rules = <XrayRoutingRule>[];
       if (settings.trafficMode == TrafficMode.smart) {
         rules.addAll(
-          smartRules(settings.smart, regions, platform: options.platform),
+          smartRules(
+            settings.smart,
+            regions,
+            platform: options.platform,
+            splitTunnel: splitTunnel,
+            installedGeosite: splitTunnel
+                ? installedGeositeCodes()
+                : const <String>{},
+          ),
         );
       } else if (settings.trafficMode == TrafficMode.custom) {
         for (final (index, rule) in ordinary!.rules.indexed) {
@@ -561,7 +674,10 @@ class ConnectionCompiler {
       );
       outbounds.addAll(forwarding.outbounds);
       final sniffing = switch (settings.trafficMode) {
-        TrafficMode.smart => settings.smart.sniffing,
+        TrafficMode.smart =>
+          splitTunnel
+              ? settings.smart.sniffing.copyWith(enabled: true)
+              : settings.smart.sniffing,
         TrafficMode.custom => ordinary!.sniffing,
         TrafficMode.allVpn => const RoutingSniffingSettings(),
       };
@@ -574,7 +690,9 @@ class ConnectionCompiler {
         selector: selector,
         fallbackTag: selector.first,
       );
-      final fakeDns = !allVpn && (ordinary?.fakeDns ?? settings.smart.fakeDns);
+      final fakeDns =
+          !allVpn &&
+          (splitTunnel || (ordinary?.fakeDns ?? settings.smart.fakeDns));
       dnsSettings.validate(
         directEnabled:
             !allVpn && (ordinary != null || settings.smart.directDns),
@@ -592,6 +710,7 @@ class ConnectionCompiler {
         directEnabled:
             !allVpn && (ordinary != null || settings.smart.directDns),
         directDefault: directDefault,
+        fakeBlocked: splitTunnel,
         fakeDns: fakeDns,
         ipv6: options.ipv6,
       );
@@ -614,6 +733,7 @@ class ConnectionCompiler {
             options,
             fakeDns: FakeDns.usesServer(dns),
             sniffing: sniffing,
+            routes: splitTunnel ? _splitTunnelRoutes(rules, options) : null,
           ),
           if (options.lanProxyEnabled)
             createLanProxyInbound(
@@ -761,10 +881,39 @@ class ConnectionCompiler {
     return value.cast<Map<String, dynamic>>().toList();
   }
 
+  /// 2xray split tunnel routes: FakeDNS pools (proxied/blocked domains),
+  /// the tunnel DNS servers, and the IP ranges of proxy/block rules.
+  static List<String> _splitTunnelRoutes(
+    List<XrayRoutingRule> rules,
+    RuntimeOptions options,
+  ) {
+    final entries = <String>[
+      for (final rule in rules)
+        if (rule.outboundTag != 'direct' &&
+            (rule.balancerTag == 'proxy' || rule.outboundTag == 'block') &&
+            (rule.inboundTag?.isEmpty ?? true))
+          ...?rule.ip,
+    ];
+    final routes = <String>{
+      '198.19.0.0/16',
+      if (options.ipv6) '2001:2::/48',
+      ?GeoIpCidrs.literal(options.tunDnsIpv4Address, ipv6: options.ipv6),
+      if (options.ipv6)
+        ?GeoIpCidrs.literal(options.tunDnsIpv6Address, ipv6: options.ipv6),
+      ...GeoIpCidrs.expand(
+        entries,
+        datDir: VpnConstants.datDir,
+        ipv6: options.ipv6,
+      ),
+    };
+    return routes.toList();
+  }
+
   static XrayInbound _runtimeInbound(
     RuntimeOptions options, {
     bool fakeDns = false,
     RoutingSniffingSettings sniffing = const RoutingSniffingSettings(),
+    List<String>? routes,
   }) {
     if (options.usesSocksInbound) {
       return createSocksInbound(
@@ -789,7 +938,7 @@ class ConnectionCompiler {
             ]
           : null,
       autoSystemRoutingTable: nativeTun
-          ? ['0.0.0.0/0', if (options.ipv6) '::/0']
+          ? (routes ?? ['0.0.0.0/0', if (options.ipv6) '::/0'])
           : null,
       autoOutboundsInterface: nativeTun ? options.interfaceName : null,
       autoSystemWfpBlockLeak: options.platform == ConnectionPlatform.windows
