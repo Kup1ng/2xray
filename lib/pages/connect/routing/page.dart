@@ -48,7 +48,7 @@ class _RoutingPageState extends State<RoutingPage> {
             title: Text(l.navigationRouting),
             headingAction: IconButton(
               tooltip: l.prototypeNewCustomRoute,
-              onPressed: !state.busy && state.profiles.length < 3
+              onPressed: !state.busy
                   ? () => controller.edit(context)
                   : null,
               icon: const Icon(LucideIcons.plus),
@@ -124,7 +124,7 @@ class _RoutingPageState extends State<RoutingPage> {
                               ),
                             ),
                             Text(
-                              '${state.profiles.length}/3',
+                              '${state.profiles.length}',
                               style: AppTypography.supporting.copyWith(
                                 color: palette.mutedForeground,
                               ),

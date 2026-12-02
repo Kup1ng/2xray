@@ -286,13 +286,14 @@ class ConnectionCompiler {
       ...regions.ipRules(smart.directRegions),
     }.toList();
     return [
+      ...customSmartRules(smart, regions),
       if (smart.blockAds)
         XrayRoutingRule(
           ruleTag: 'app-smart-ads',
           domain: ['geosite:CATEGORY-ADS-ALL'],
           outboundTag: 'block',
         ),
-      if (smart.directWindows)
+      if (smart.directWindows && !smart.defaultDirect)
         XrayRoutingRule(
           ruleTag: 'app-smart-github',
           domain: ['geosite:GITHUB'],
@@ -320,6 +321,64 @@ class ConnectionCompiler {
           outboundTag: 'direct',
         ),
     ];
+  }
+
+  /// 2xray user rules, in the user's order, ahead of built-in categories.
+  static List<XrayRoutingRule> customSmartRules(
+    SmartRoutingSettings smart,
+    RegionCatalog regions,
+  ) {
+    final result = <XrayRoutingRule>[];
+    for (final (index, rule) in smart.customRules.indexed) {
+      if (rule.value.trim().isEmpty) continue;
+      XrayRoutingRule target(XrayRoutingRule value) {
+        switch (rule.action) {
+          case SmartRuleAction.proxy:
+            value.balancerTag = 'proxy';
+          case SmartRuleAction.direct:
+            value.outboundTag = 'direct';
+          case SmartRuleAction.block:
+            value.outboundTag = 'block';
+        }
+        return value;
+      }
+
+      final tag = 'app-smart-user-$index';
+      switch (rule.type) {
+        case SmartRuleType.domain:
+          result.add(
+            target(
+              XrayRoutingRule(ruleTag: tag, domain: [rule.domainMatcher()]),
+            ),
+          );
+        case SmartRuleType.ip:
+          result.add(
+            target(XrayRoutingRule(ruleTag: tag, ip: [rule.value.trim()])),
+          );
+        case SmartRuleType.process:
+          final names = rule.processMatchers();
+          if (names.isEmpty) continue;
+          result.add(target(XrayRoutingRule(ruleTag: tag, process: names)));
+        case SmartRuleType.region:
+          final code = rule.value.trim().toUpperCase();
+          final domains = regions.domainRules([code]);
+          final ips = regions.ipRules([code]);
+          if (domains.isNotEmpty) {
+            result.add(
+              target(XrayRoutingRule(ruleTag: '$tag-domain', domain: domains)),
+            );
+          }
+          result.add(
+            target(
+              XrayRoutingRule(
+                ruleTag: '$tag-ip',
+                ip: ips.isNotEmpty ? ips : ['geoip:${code.toLowerCase()}'],
+              ),
+            ),
+          );
+      }
+    }
+    return result;
   }
 
   static CompiledConnection compile({
@@ -416,6 +475,9 @@ class ConnectionCompiler {
       }
       final ordinary = custom is RoutingProfileState ? custom : null;
       final allVpn = settings.trafficMode == TrafficMode.allVpn;
+      final directDefault =
+          settings.trafficMode == TrafficMode.smart &&
+          settings.smart.defaultDirect;
       final routeApns =
           options.platform == ConnectionPlatform.ios &&
           options.apnsProxyPreset &&
@@ -529,6 +591,7 @@ class ConnectionCompiler {
         ],
         directEnabled:
             !allVpn && (ordinary != null || settings.smart.directDns),
+        directDefault: directDefault,
         fakeDns: fakeDns,
         ipv6: options.ipv6,
       );
@@ -600,7 +663,8 @@ class ConnectionCompiler {
               ruleTag: 'app-tunnel-dot',
               inboundTag: ['tunIn'],
               port: '853',
-              balancerTag: 'proxy',
+              balancerTag: directDefault ? null : 'proxy',
+              outboundTag: directDefault ? 'direct' : null,
             ),
             if (routeApns) ...[
               XrayRoutingRule(
@@ -623,7 +687,16 @@ class ConnectionCompiler {
               ),
             ],
             ...rules,
-            if (selection.automatic)
+            if (directDefault)
+              XrayRoutingRule(
+                ruleTag: 'app-direct-catchall',
+                inboundTag: [
+                  'tunIn',
+                  if (options.lanProxyEnabled) lanProxyInboundTag,
+                ],
+                outboundTag: 'direct',
+              )
+            else if (selection.automatic)
               XrayRoutingRule(
                 ruleTag: 'app-proxy-catchall',
                 inboundTag: [

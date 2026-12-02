@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/connect/routing/smart/controller.dart';
+import 'package:onexray/pages/connect/routing/smart/custom_rules.dart';
 import 'package:onexray/pages/connect/routing/widgets.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
@@ -151,6 +152,8 @@ class SmartRoutingEditorContent extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 20,
     children: [
+      SmartModeCard(controller: controller, state: state),
+      SmartCustomRulesCard(controller: controller, state: state),
       _directSettings(context),
       _proxySettings(context),
       _dnsSettings(context),

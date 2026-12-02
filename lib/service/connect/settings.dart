@@ -32,6 +32,91 @@ class ServerSelection {
   };
 }
 
+/// 2xray: what a user Smart rule matches.
+enum SmartRuleType { domain, ip, region, process }
+
+/// 2xray: where a matched user Smart rule sends traffic.
+enum SmartRuleAction { proxy, direct, block }
+
+/// 2xray: one user-defined Smart routing rule. Rules keep their order and run
+/// before the built-in Smart categories, so they always win.
+class SmartCustomRule {
+  final SmartRuleType type;
+  final String value;
+  final SmartRuleAction action;
+
+  const SmartCustomRule({
+    required this.type,
+    required this.value,
+    required this.action,
+  });
+
+  factory SmartCustomRule.fromJson(Map<String, dynamic> json) =>
+      SmartCustomRule(
+        type: SmartRuleType.values.firstWhere(
+          (type) => type.name == json['type'],
+          orElse: () => SmartRuleType.domain,
+        ),
+        value: json['value'] as String? ?? '',
+        action: SmartRuleAction.values.firstWhere(
+          (action) => action.name == json['action'],
+          orElse: () => SmartRuleAction.proxy,
+        ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'type': type.name,
+    'value': value.trim(),
+    'action': action.name,
+  };
+
+  SmartCustomRule copyWith({
+    SmartRuleType? type,
+    String? value,
+    SmartRuleAction? action,
+  }) => SmartCustomRule(
+    type: type ?? this.type,
+    value: value ?? this.value,
+    action: action ?? this.action,
+  );
+
+  /// File name of a process path, keeping the user's spelling.
+  static String processName(String value) {
+    final normalized = value.trim().replaceAll('\\', '/');
+    final parts = normalized.split('/');
+    return parts.isEmpty ? normalized : parts.last;
+  }
+
+  /// Xray `process` matcher values. Names are case-sensitive in Xray, so the
+  /// common spellings are emitted together; folders keep a trailing slash.
+  List<String> processMatchers() {
+    final raw = value.trim();
+    if (raw.isEmpty) return const [];
+    final normalized = raw.replaceAll('\\', '/');
+    if (normalized.endsWith('/')) return [normalized];
+    final name = processName(normalized);
+    if (name.isEmpty) return const [];
+    String capitalized(String text) => text.isEmpty
+        ? text
+        : text[0].toUpperCase() + text.substring(1).toLowerCase();
+    return {name, name.toLowerCase(), capitalized(name)}.toList();
+  }
+
+  /// Plain names match the domain and all of its subdomains.
+  String domainMatcher() {
+    final raw = value.trim();
+    if (raw.contains(':')) return raw;
+    final host = raw.startsWith('*.') ? raw.substring(2) : raw;
+    return 'domain:${host.toLowerCase()}';
+  }
+
+  void validate() {
+    if (value.trim().isEmpty) {
+      throw const FormatException('Smart rule value is empty');
+    }
+  }
+}
+
 class SmartRoutingSettings {
   final int entryCount;
   final int? finalExitId;
@@ -48,6 +133,12 @@ class SmartRoutingSettings {
   final bool fakeDns;
   final bool fragment;
   final bool blockAds;
+
+  /// 2xray "None" mode: unmatched traffic goes direct instead of the proxy.
+  final bool defaultDirect;
+
+  /// 2xray user rules (domain, IP, country or app), without a count limit.
+  final List<SmartCustomRule> customRules;
 
   bool get hasCnDirect =>
       directRegions.any((code) => code.toUpperCase() == 'CN');
@@ -68,10 +159,13 @@ class SmartRoutingSettings {
     this.fakeDns = false,
     this.fragment = false,
     this.blockAds = false,
+    this.defaultDirect = false,
+    Iterable<SmartCustomRule> customRules = const [],
   }) : dns = directDnsAddress == null
            ? dns
            : dns.withDirectAddress(directDnsAddress),
-       directRegions = List.unmodifiable(directRegions) {
+       directRegions = List.unmodifiable(directRegions),
+       customRules = List.unmodifiable(customRules) {
     if (entryCount < 1 || entryCount > 3) {
       throw const FormatException('Entry count must be 1–3');
     }
@@ -101,6 +195,12 @@ class SmartRoutingSettings {
         fakeDns: value['fakeDns'] as bool? ?? false,
         fragment: value['fragment'] as bool? ?? false,
         blockAds: value['blockAds'] as bool? ?? false,
+        defaultDirect: value['defaultDirect'] as bool? ?? false,
+        customRules: [
+          for (final rule in value['customRules'] as List? ?? const [])
+            if (rule is Map)
+              SmartCustomRule.fromJson(Map<String, dynamic>.from(rule)),
+        ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -118,10 +218,15 @@ class SmartRoutingSettings {
     'fakeDns': fakeDns,
     'fragment': fragment,
     'blockAds': blockAds,
+    'defaultDirect': defaultDirect,
+    'customRules': [for (final rule in customRules) rule.toJson()],
   };
 
   void validate() {
-    dns.validate(directEnabled: directDns);
+    for (final rule in customRules) {
+      rule.validate();
+    }
+    dns.validate(directEnabled: directDns || defaultDirect);
     sniffing.validate(fakeDns: fakeDns);
     selection.validate();
   }

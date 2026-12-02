@@ -111,6 +111,51 @@ class SmartRoutingEditorController extends PageCubit<SmartRoutingEditorState> {
     );
   }
 
+  void _setCustomRules(List<SmartCustomRule> rules) =>
+      update('customRules', [for (final rule in rules) rule.toJson()]);
+
+  void addCustomRules(List<SmartCustomRule> rules) {
+    final existing = state.draft.customRules;
+    final keys = {
+      for (final rule in existing) '${rule.type.name}|${rule.value.trim()}',
+    };
+    _setCustomRules([
+      ...existing,
+      for (final rule in rules)
+        if (keys.add('${rule.type.name}|${rule.value.trim()}')) rule,
+    ]);
+  }
+
+  void removeCustomRule(int index) {
+    final rules = List.of(state.draft.customRules);
+    if (index < 0 || index >= rules.length) return;
+    rules.removeAt(index);
+    _setCustomRules(rules);
+  }
+
+  void clearCustomRules() => _setCustomRules(const []);
+
+  void setCustomRuleAction(int index, SmartRuleAction action) {
+    final rules = List.of(state.draft.customRules);
+    if (index < 0 || index >= rules.length) return;
+    rules[index] = rules[index].copyWith(action: action);
+    _setCustomRules(rules);
+  }
+
+  void moveCustomRule(int index, int delta) {
+    final rules = List.of(state.draft.customRules);
+    final target = index + delta;
+    if (index < 0 ||
+        index >= rules.length ||
+        target < 0 ||
+        target >= rules.length) {
+      return;
+    }
+    final rule = rules.removeAt(index);
+    rules.insert(target, rule);
+    _setCustomRules(rules);
+  }
+
   void restoreDefaults() {
     if (state.original == null || state.busy) return;
     _selectionRevision++;
@@ -149,6 +194,11 @@ class SmartRoutingEditorController extends PageCubit<SmartRoutingEditorState> {
         if (regions.contains(code.toUpperCase()))
           setupRegionLabel(l, code.toUpperCase()),
     };
+    if (state.draft.defaultDirect) {
+      return labels.isEmpty
+          ? 'None mode · *'
+          : 'None mode · * · ${labels.join(' / ')}';
+    }
     return labels.isEmpty ? l.prototypeNone : labels.join(' / ');
   }
 

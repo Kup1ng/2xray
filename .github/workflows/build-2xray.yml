@@ -1,0 +1,132 @@
+#
+# 2xray: fast Windows x64 build (EXE installer + portable ZIP) plus a
+# parallel Dart analysis job that reports compile errors quickly.
+#
+name: Build 2xray Windows
+run-name: Build 2xray Windows · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+
+concurrency:
+  group: build-2xray-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Prepare generated asset paths
+        run: |
+          mkdir -p assets/dat
+          touch assets/dat/{geoip.dat,geoip.json,geosite.dat,geosite.json,timestamp.txt}
+
+      - name: Analyze (errors only)
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    env:
+      GOARCH: amd64
+      ONEXRAY_WINDOWS_ARCH: x64
+      INNO_SETUP_MAJOR: "7"
+      INNO_SETUP_MINOR: "0"
+    defaults:
+      run:
+        shell: bash
+        working-directory: OneXray
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: OneXray
+
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: main
+          path: libXray
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+          cache-dependency-path: libXray/go.sum
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.x"
+          enable-cache: false
+
+      - name: Setup Flutter
+        uses: ./OneXray/.github/actions/setup-flutter
+
+      - name: Install Fastforge
+        run: dart pub global activate fastforge
+
+      - name: Resolve stable Inno Setup release
+        id: inno
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api 'repos/jrsoftware/issrc/releases?per_page=100' | jq -er \
+            --arg major "$INNO_SETUP_MAJOR" \
+            --arg minor "$INNO_SETUP_MINOR" \
+            '[.[] | select(.draft == false and .prerelease == false and
+              (.tag_name | test("^is-" + $major + "_" + $minor + "_[0-9]+$")))][0].tag_name //
+              error("No stable Inno Setup release found")')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          version="${tag#is-}"
+          echo "installer=innosetup-${version//_/.}-x64.exe" >> "$GITHUB_OUTPUT"
+
+      - name: Download Inno Setup
+        uses: robinraju/release-downloader@v1
+        with:
+          repository: jrsoftware/issrc
+          tag: ${{ steps.inno.outputs.tag }}
+          fileName: ${{ steps.inno.outputs.installer }}
+          out-file-path: references/windows-build
+
+      - name: Install Inno Setup
+        shell: pwsh
+        env:
+          INNO_INSTALLER: ${{ steps.inno.outputs.installer }}
+        run: |
+          $toolDir = Join-Path $env:GITHUB_WORKSPACE "references/windows-build"
+          $installer = Join-Path $toolDir $env:INNO_INSTALLER
+          $installDir = Join-Path $toolDir "inno-setup"
+          $process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList `
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/ALLUSERS", "/DIR=`"$installDir`""
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+          "INNO_SETUP_PATH=$installDir" >> $env:GITHUB_ENV
+
+      - name: Build
+        run: uv run --project build_scripts python build_scripts/main.py OneXray windows --windows-mode exe
+
+      - name: Upload EXE and ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: 2xray-windows-x64
+          path: |
+            output/OneXray-windows-amd64.exe
+            output/OneXray-windows-amd64.zip
+          if-no-files-found: error

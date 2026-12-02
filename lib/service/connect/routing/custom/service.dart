@@ -117,7 +117,7 @@ class CustomRoutingService {
     if (original != null && previous != original) {
       throw const CustomRoutingEditorException('changed');
     }
-    if (state.id == null && rows.length >= 3) {
+    if (state.id == null && rows.length >= 1000) {
       throw const CustomRoutingEditorException('limit');
     }
     if (state.id != null) {

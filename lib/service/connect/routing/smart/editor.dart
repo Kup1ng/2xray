@@ -217,6 +217,7 @@ class SmartRoutingEditorService {
       for (final rule in rules) {
         rule.domain?.sort();
         rule.ip?.sort();
+        rule.process?.sort();
       }
       return {
         'rules': [for (final rule in rules) rule.toJson()],
@@ -235,6 +236,7 @@ class SmartRoutingEditorService {
         ),
         'fakeDns': value.fakeDns,
         'fragment': value.fragment,
+        'defaultDirect': value.defaultDirect,
         'entryCount': original.selection.kind == SelectionKind.server
             ? 1
             : value.entryCount,

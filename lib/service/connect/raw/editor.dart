@@ -85,7 +85,7 @@ class RawEditorService {
     final text = parsed.text;
     final original = draft.original;
     if (original == null &&
-        (await db.coreConfigDao.allRawRowsWithData).length >= 3) {
+        (await db.coreConfigDao.allRawRowsWithData).length >= 1000) {
       throw const RawEditorException('limit');
     }
     final configuration = await coordinator.readForEditing();

@@ -22,6 +22,7 @@ abstract final class RoutingDns {
     Iterable<XrayRoutingRule>? rules,
     RoutingDnsSettings? settings,
     bool directEnabled = true,
+    bool directDefault = false,
   }) {
     final queryStrategy = ipv6 ? 'UseIP' : 'UseIPv4';
     final options =
@@ -30,7 +31,8 @@ abstract final class RoutingDns {
           directAddress ?? defaultAddress,
         );
     final hasDirect =
-        directEnabled && (settings != null || directAddress != null);
+        (directEnabled || directDefault) &&
+        (settings != null || directAddress != null);
     final orderedRules =
         rules ??
         [
@@ -99,12 +101,20 @@ abstract final class RoutingDns {
             finalQuery: !block.direct || options.sameExitOnly,
           ),
         ],
-        // Keep unused direct resolvers in construction validation, but never
-        // let them become the generic fallback for unmatched domains.
-        if (hasDirect && !hasDirectBlock)
-          ...realServers(direct: true, domains: [], skipFallback: true),
-        if (fakeDns) fakeServer(),
-        ...realServers(direct: false),
+        if (directDefault) ...[
+          // 2xray direct-by-default: unmatched names resolve directly and
+          // proxy resolvers only answer the proxied domain blocks above.
+          if (!blocks.any((block) => !block.direct))
+            ...realServers(direct: false, domains: [], skipFallback: true),
+          ...realServers(direct: true),
+        ] else ...[
+          // Keep unused direct resolvers in construction validation, but never
+          // let them become the generic fallback for unmatched domains.
+          if (hasDirect && !hasDirectBlock)
+            ...realServers(direct: true, domains: [], skipFallback: true),
+          if (fakeDns) fakeServer(),
+          ...realServers(direct: false),
+        ],
       ],
     );
   }
@@ -115,5 +125,6 @@ abstract final class RoutingDns {
       rule.network == null &&
       (rule.protocol?.isEmpty ?? true) &&
       (rule.localOS?.isEmpty ?? true) &&
+      (rule.process?.isEmpty ?? true) &&
       (rule.inboundTag?.isEmpty ?? true);
 }
