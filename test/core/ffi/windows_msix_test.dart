@@ -162,7 +162,7 @@ void main() {
             await logError.writeAsString('current connection');
             final process =
                 request['payload']['sessionBackend']['processes'].single;
-            expect(process['executableRelativePath'], 'OneXrayCore.exe');
+            expect(process['executableRelativePath'], '2xrayCore.exe');
             arguments = (process['arguments'] as List).cast<String>();
             final config = arguments![arguments!.indexOf('-config') + 1];
             expect(arguments, [

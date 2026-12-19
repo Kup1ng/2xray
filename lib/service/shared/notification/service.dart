@@ -26,10 +26,10 @@ final class NotificationService {
     );
     final WindowsInitializationSettings initializationSettingsWindows =
         WindowsInitializationSettings(
-          appName: 'OneXray',
-          appUserModelId: 'net.yuandev.onexray',
+          appName: '2xray',
+          appUserModelId: 'Kup1ng.2xray',
           // Search online for GUID generators to make your own
-          guid: '835d7bbd-85bb-4c73-97f8-ce0740f151a7',
+          guid: '7caee5b6-e0f8-4012-a055-86f166363a17',
         );
     final initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,

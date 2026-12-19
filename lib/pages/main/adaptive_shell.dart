@@ -477,7 +477,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'OneXray',
+                                '2xray',
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,

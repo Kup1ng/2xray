@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:onexray/core/constants/preferences.dart';
 import 'package:onexray/core/network/client.dart';
@@ -12,12 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 enum AppUpdateCheckStatus { available, upToDate, failed }
 
-enum AppUpdateDestination {
-  appStore,
-  googlePlay,
-  microsoftStore,
-  githubRelease,
-}
+enum AppUpdateDestination { appStore, googlePlay, githubRelease }
 
 class AppUpdateInfo {
   final String currentVersion;
@@ -77,15 +73,13 @@ class AppUpdateService {
   final Future<bool> Function() _useSystemExtension;
 
   static const _githubLatestReleaseApi =
-      "https://api.github.com/repos/YuanDevTeam/OneXray/releases/latest";
+      "https://api.github.com/repos/Kup1ng/2xray/releases/latest";
   static const _githubLatestReleaseUrl =
-      "https://github.com/YuanDevTeam/OneXray/releases/latest";
+      "https://github.com/Kup1ng/2xray/releases/latest";
   static const _appStoreUrl =
       "https://apps.apple.com/us/app/onexray/id6745748773";
   static const _googlePlayUrl =
       "https://play.google.com/store/apps/details?id=net.yuandev.onexray";
-  static const _microsoftStoreUrl =
-      "https://apps.microsoft.com/detail/9NJ0MVHW215D";
   static const _automaticCheckInterval = Duration(days: 1);
 
   Future<AppUpdateCheckResult> checkForUpdate() async {
@@ -132,6 +126,13 @@ class AppUpdateService {
         );
       }
       return const AppUpdateCheckResult.upToDate();
+    } on DioException catch (e) {
+      // A 404 means the fork has no published release: nothing to install.
+      if (e.response?.statusCode == 404) {
+        return const AppUpdateCheckResult.upToDate();
+      }
+      ygLogger("checkForUpdate error: $e");
+      return AppUpdateCheckResult.failed(e);
     } catch (e) {
       ygLogger("checkForUpdate error: $e");
       return AppUpdateCheckResult.failed(e);
@@ -180,12 +181,6 @@ class AppUpdateService {
       return (
         item1: Uri.parse(_googlePlayUrl),
         item2: AppUpdateDestination.googlePlay,
-      );
-    }
-    if (_operatingSystem == 'windows') {
-      return (
-        item1: Uri.parse(_microsoftStoreUrl),
-        item2: AppUpdateDestination.microsoftStore,
       );
     }
     if (_operatingSystem == 'macos') {

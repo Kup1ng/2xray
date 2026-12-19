@@ -308,11 +308,14 @@ class WindowsPackagingTest(unittest.TestCase):
     def test_installer_identity_remains_stable(self):
         config = self.config.read_text()
         for setting in (
-            "app_id: 835d7bbd-85bb-4c73-97f8-ce0740f151a7",
-            "executable_name: OneXray.exe",
+            "app_id: 96009d26-70bb-4425-b8dd-d8c8ef766351",
+            "executable_name: 2xray.exe",
+            "install_dir_name: '{autopf}\\2xray'",
             "privileges_required: lowest",
         ):
             self.assertIn(setting, config)
+        # The upstream OneXray installer ID would overwrite a OneXray install.
+        self.assertNotIn("835d7bbd-85bb-4c73-97f8-ce0740f151a7", config)
 
 
 NS = {

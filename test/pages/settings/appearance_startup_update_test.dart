@@ -516,7 +516,7 @@ void main() {
         final controller = tester.element(row).read<SettingsController>();
         await tester.tap(row);
         await tester.pumpAndSettle();
-        expect(urls, ['https://github.com/YuanDevTeam/OneXray/releases']);
+        expect(urls, ['https://github.com/Kup1ng/2xray/releases']);
         if (success) {
           expect(controller.state.failure, isNull);
         } else {

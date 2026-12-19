@@ -277,15 +277,15 @@ class SettingsController extends PageCubit<SettingsPageState> {
     final uri = switch (link) {
       SettingsLink.documentation => DocURLHelper.docUri(),
       SettingsLink.releaseNotes => Uri.parse(
-        'https://github.com/YuanDevTeam/OneXray/releases',
+        'https://github.com/Kup1ng/2xray/releases',
       ),
       SettingsLink.review => null,
       SettingsLink.community => Uri.parse('https://t.me/YuanDevTeam'),
       SettingsLink.feedback => Uri.parse(
-        'https://github.com/YuanDevTeam/OneXray/issues/new',
+        'https://github.com/Kup1ng/2xray',
       ),
       SettingsLink.source => Uri.parse(
-        'https://github.com/YuanDevTeam/OneXray',
+        'https://github.com/Kup1ng/2xray',
       ),
       SettingsLink.credits => DocURLHelper.creditsUri(),
       SettingsLink.privacy => DocURLHelper.privacyUri(),

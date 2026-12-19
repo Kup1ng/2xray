@@ -16,6 +16,6 @@ PROJECT_CONFIG = {
         "core.bin.src.file.linux": "bin/xray",
         "core.bin.src.file.windows": "bin/xray.exe",
         "core.bin.dst.file.linux": "app/OneXrayCore",
-        "core.bin.dst.file.windows": "app/OneXrayCore.exe",
+        "core.bin.dst.file.windows": "app/2xrayCore.exe",
     },
 }

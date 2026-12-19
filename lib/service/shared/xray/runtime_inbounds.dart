@@ -19,7 +19,7 @@ XrayInbound createTunInbound({
   listen: NetConstants.proxyHost,
   protocol: 'tun',
   settings: XrayInboundTunSettings(
-    name: 'OneXrayTun',
+    name: '2xrayTun',
     mtu: VpnConstants.tunMtu,
     gateway: gateway,
     dns: dns,

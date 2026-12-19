@@ -34,7 +34,7 @@ class AboutOneXrayPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SettingSection(
-                      title: 'OneXray',
+                      title: '2xray',
                       padding: EdgeInsets.zero,
                       dividerIndent: 0,
                       children: [

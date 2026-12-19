@@ -70,7 +70,7 @@ void main() {
         final title = find.text('Настройки подключения');
         expect(title, findsOneWidget);
         expect(find.byKey(const ValueKey('page-heading')), findsNothing);
-        expect(find.text('OneXray'), findsNothing);
+        expect(find.text('2xray'), findsNothing);
         expect(find.byType(Image), findsNothing);
         final appBar = find.byType(AppBar);
         final bar = tester.widget<AppBar>(appBar);

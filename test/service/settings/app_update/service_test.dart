@@ -20,11 +20,10 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const releaseUrl =
-      'https://github.com/YuanDevTeam/OneXray/releases/tag/v26.11.6';
+      'https://github.com/Kup1ng/2xray/releases/tag/v26.11.6';
   const appStoreUrl = 'https://apps.apple.com/us/app/onexray/id6745748773';
   const googlePlayUrl =
       'https://play.google.com/store/apps/details?id=net.yuandev.onexray';
-  const microsoftStoreUrl = 'https://apps.microsoft.com/detail/9NJ0MVHW215D';
   late _ReleaseResponse response;
   late NetClient client;
   late List<String> launched;
@@ -76,13 +75,7 @@ void main() {
       AppUpdateDestination.googlePlay,
       googlePlayUrl,
     ),
-    (
-      'Windows EXE and MSIX',
-      'windows',
-      false,
-      AppUpdateDestination.microsoftStore,
-      microsoftStoreUrl,
-    ),
+    ('Windows', 'windows', false, AppUpdateDestination.githubRelease, releaseUrl),
     ('macOS SE', 'macos', true, AppUpdateDestination.githubRelease, releaseUrl),
     ('Linux', 'linux', false, AppUpdateDestination.githubRelease, releaseUrl),
   ]) {
@@ -113,7 +106,7 @@ void main() {
         expect(response.requests.single.method, 'GET');
         expect(
           response.requests.single.uri.toString(),
-          'https://api.github.com/repos/YuanDevTeam/OneXray/releases/latest',
+          'https://api.github.com/repos/Kup1ng/2xray/releases/latest',
         );
         expect(launched, isEmpty);
 
@@ -169,6 +162,19 @@ void main() {
     },
   );
 
+  test('a repository without releases counts as up to date', () async {
+    response.status = 404;
+    final service = AppUpdateService.forTesting(
+      client: client,
+      operatingSystem: 'windows',
+    );
+
+    final result = await service.checkForUpdate();
+
+    expect(result.status, AppUpdateCheckStatus.upToDate);
+    expect(launched, isEmpty);
+  });
+
   test(
     'GitHub fallback remains available when the release omits its URL',
     () async {
@@ -183,13 +189,13 @@ void main() {
       expect(result.status, AppUpdateCheckStatus.available);
       await service.openUpdate(result.updateInfo!);
       expect(launched, [
-        'https://github.com/YuanDevTeam/OneXray/releases/latest',
+        'https://github.com/Kup1ng/2xray/releases/latest',
       ]);
     },
   );
 
   test(
-    'a rejected Microsoft Store launch reports an opening failure',
+    'a rejected release page launch reports an opening failure',
     () async {
       launchSucceeded = false;
       final service = AppUpdateService.forTesting(
@@ -204,7 +210,7 @@ void main() {
         throwsA(isA<StateError>()),
       );
 
-      expect(launched, [microsoftStoreUrl]);
+      expect(launched, [releaseUrl]);
     },
   );
 }
@@ -212,6 +218,7 @@ void main() {
 class _ReleaseResponse implements HttpClientAdapter {
   final Map<String, dynamic> release;
   final requests = <RequestOptions>[];
+  int status = 200;
 
   _ReleaseResponse(this.release);
 
@@ -224,7 +231,7 @@ class _ReleaseResponse implements HttpClientAdapter {
     requests.add(options);
     return ResponseBody.fromString(
       jsonEncode(release),
-      200,
+      status,
       headers: {
         'content-type': ['application/json'],
       },
