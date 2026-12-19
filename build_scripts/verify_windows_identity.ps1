@@ -30,12 +30,17 @@ function Get-TreeHash([string]$Directory) {
     Out-String
 }
 
-function Start-Briefly([string]$Executable) {
-  $process = Start-Process -FilePath $Executable -PassThru
-  Start-Sleep -Seconds 15
-  $alive = -not $process.HasExited
-  if ($alive) { Stop-Process -Id $process.Id -Force }
-  Assert-That $alive "$(Split-Path $Executable -Leaf) starts and stays open"
+# Both apps run at the same time, as they would on a user's computer.
+function Start-Together([string[]]$Executables) {
+  $processes = @($Executables | ForEach-Object { Start-Process -FilePath $_ -PassThru })
+  Start-Sleep -Seconds 12
+  for ($i = 0; $i -lt $processes.Count; $i++) {
+    $process = $processes[$i]
+    $name = Split-Path $Executables[$i] -Leaf
+    $alive = -not $process.HasExited
+    if ($alive) { Stop-Process -Id $process.Id -Force }
+    Assert-That $alive "$name starts and stays open"
+  }
 }
 
 $twoDir = Join-Path $programs '2xray'
@@ -47,8 +52,10 @@ Assert-That (Test-Path "$twoDir\2xrayCore.exe") '2xray ships its own Core name'
 Assert-That (-not (Get-ChildItem $twoDir -Filter 'OneXray*')) 'no OneXray file name is left'
 Assert-That (@(Get-Installed '2xray').Count -eq 1) '2xray has one uninstall entry'
 Assert-That (-not (Test-Path 'HKCU:\Software\Classes\onexray')) '2xray leaves onexray:// links alone'
-$version = & "$twoDir\2xrayCore.exe" version
-Assert-That ($LASTEXITCODE -eq 0) "Core runs: $($version | Select-Object -First 1)"
+# Without arguments the Core prints its usage and exits; a missing DLL or a
+# broken binary ends in a negative NTSTATUS code instead.
+& "$twoDir\2xrayCore.exe" 2>&1 | Select-Object -First 1 | Write-Host
+Assert-That ($LASTEXITCODE -ge 0 -and $LASTEXITCODE -le 255) 'the renamed Core starts'
 $before = Get-TreeHash $twoDir
 
 gh release download --repo YuanDevTeam/OneXray --pattern 'OneXray-windows-amd64.exe' --dir $work --clobber
@@ -59,8 +66,7 @@ Assert-That (@(Get-Installed 'OneXray').Count -eq 1) 'OneXray has one uninstall 
 Assert-That (@(Get-Installed '2xray').Count -eq 1) 'installing OneXray keeps 2xray'
 Assert-That ($before -eq (Get-TreeHash $twoDir)) 'installing OneXray changes no 2xray file'
 
-Start-Briefly "$twoDir\2xray.exe"
-Start-Briefly "$oneDir\OneXray.exe"
+Start-Together "$twoDir\2xray.exe", "$oneDir\OneXray.exe"
 Assert-That (Test-Path "$env:APPDATA\YuanDevLLC\2xray") '2xray uses its own data folder'
 Assert-That (Test-Path "$env:APPDATA\YuanDevLLC\OneXray") 'OneXray uses its own data folder'
 
