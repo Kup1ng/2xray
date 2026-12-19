@@ -35,9 +35,8 @@ abstract final class GeoIpCidrs {
     }
     for (final item in wanted.entries) {
       try {
-        final bytes = File(
-          '$datDir${Platform.pathSeparator}${item.key}',
-        ).readAsBytesSync();
+        final bytes = File('$datDir${Platform.pathSeparator}${item.key}')
+            .readAsBytesSync();
         result.addAll(read(bytes, item.value, ipv6: ipv6));
       } catch (_) {
         // Xray reports a missing file or code itself when the rule loads.

@@ -682,10 +682,7 @@ void main() {
           sidebarRect.right,
           lessThanOrEqualTo(landscape.width - padding.right),
         );
-        expect(
-          tester.getSize(find.text('2xray')).height,
-          lessThan(50 * scale),
-        );
+        expect(tester.getSize(find.text('2xray')).height, lessThan(50 * scale));
 
         for (final primary in AppPrimaryDestination.values) {
           final destination = find.byKey(

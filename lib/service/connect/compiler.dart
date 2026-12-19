@@ -360,7 +360,9 @@ class ConnectionCompiler {
     if (name.startsWith('discord')) {
       return (sites: const ['discord'], cidrs: const ['66.22.192.0/18']);
     }
-    if (name.startsWith('telegram') || name == 'ayugram' || name == 'kotatogram') {
+    if (name.startsWith('telegram') ||
+        name == 'ayugram' ||
+        name == 'kotatogram') {
       return (sites: const ['telegram'], cidrs: _telegramCidrs);
     }
     if (name.startsWith('steam')) {

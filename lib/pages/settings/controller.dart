@@ -281,12 +281,8 @@ class SettingsController extends PageCubit<SettingsPageState> {
       ),
       SettingsLink.review => null,
       SettingsLink.community => Uri.parse('https://t.me/YuanDevTeam'),
-      SettingsLink.feedback => Uri.parse(
-        'https://github.com/Kup1ng/2xray',
-      ),
-      SettingsLink.source => Uri.parse(
-        'https://github.com/Kup1ng/2xray',
-      ),
+      SettingsLink.feedback => Uri.parse('https://github.com/Kup1ng/2xray'),
+      SettingsLink.source => Uri.parse('https://github.com/Kup1ng/2xray'),
       SettingsLink.credits => DocURLHelper.creditsUri(),
       SettingsLink.privacy => DocURLHelper.privacyUri(),
     };

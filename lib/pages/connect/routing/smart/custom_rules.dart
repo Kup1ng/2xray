@@ -237,7 +237,8 @@ class SmartCustomRulesCard extends StatelessWidget {
     final title = rule.type == SmartRuleType.process
         ? SmartCustomRule.processName(rule.value)
         : rule.value;
-    final subtitle = rule.type == SmartRuleType.process &&
+    final subtitle =
+        rule.type == SmartRuleType.process &&
             rule.value.contains(RegExp(r'[\\/]'))
         ? rule.value
         : smartTypeLabel(context, rule.type);
@@ -254,7 +255,8 @@ class SmartCustomRulesCard extends StatelessWidget {
             enabled: enabled,
             tooltip: smartText(context, 'Action', 'عملکرد'),
             initialValue: rule.action,
-            onSelected: (action) => controller.setCustomRuleAction(index, action),
+            onSelected: (action) =>
+                controller.setCustomRuleAction(index, action),
             itemBuilder: (_) => [
               for (final action in SmartRuleAction.values)
                 PopupMenuItem(
@@ -304,7 +306,9 @@ class SmartCustomRulesCard extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(smartText(context, 'Remove all rules?', 'همه قوانین حذف شوند؟')),
+        title: Text(
+          smartText(context, 'Remove all rules?', 'همه قوانین حذف شوند؟'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -406,7 +410,11 @@ class _TextRuleDialogState extends State<_TextRuleDialog> {
     final values = _values;
     if (values.isEmpty) {
       setState(
-        () => _error = smartText(context, 'Enter at least one value.', 'حداقل یک مقدار وارد کنید.'),
+        () => _error = smartText(
+          context,
+          'Enter at least one value.',
+          'حداقل یک مقدار وارد کنید.',
+        ),
       );
       return;
     }
@@ -600,7 +608,11 @@ class _AppRuleDialogState extends State<_AppRuleDialog> {
     };
     if (values.isEmpty) {
       setState(
-        () => _error = smartText(context, 'Select at least one app.', 'حداقل یک برنامه انتخاب کنید.'),
+        () => _error = smartText(
+          context,
+          'Select at least one app.',
+          'حداقل یک برنامه انتخاب کنید.',
+        ),
       );
       return;
     }
@@ -643,7 +655,11 @@ class _AppRuleDialogState extends State<_AppRuleDialog> {
                       isDense: true,
                       border: const OutlineInputBorder(),
                       prefixIcon: const Icon(LucideIcons.search, size: 16),
-                      hintText: smartText(context, 'Search apps', 'جستجوی برنامه'),
+                      hintText: smartText(
+                        context,
+                        'Search apps',
+                        'جستجوی برنامه',
+                      ),
                     ),
                   ),
                 ),
@@ -651,7 +667,9 @@ class _AppRuleDialogState extends State<_AppRuleDialog> {
                 OutlinedButton.icon(
                   onPressed: _browse,
                   icon: const Icon(LucideIcons.folder, size: 16),
-                  label: Text(smartText(context, 'Browse .exe', 'انتخاب فایل exe')),
+                  label: Text(
+                    smartText(context, 'Browse .exe', 'انتخاب فایل exe'),
+                  ),
                 ),
               ],
             ),
@@ -662,7 +680,11 @@ class _AppRuleDialogState extends State<_AppRuleDialog> {
                   : apps.isEmpty
                   ? Center(
                       child: Text(
-                        smartText(context, 'No apps found.', 'برنامه‌ای پیدا نشد.'),
+                        smartText(
+                          context,
+                          'No apps found.',
+                          'برنامه‌ای پیدا نشد.',
+                        ),
                       ),
                     )
                   : ListView.builder(

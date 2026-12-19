@@ -19,8 +19,7 @@ void main() {
   );
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const releaseUrl =
-      'https://github.com/Kup1ng/2xray/releases/tag/v26.11.6';
+  const releaseUrl = 'https://github.com/Kup1ng/2xray/releases/tag/v26.11.6';
   const appStoreUrl = 'https://apps.apple.com/us/app/onexray/id6745748773';
   const googlePlayUrl =
       'https://play.google.com/store/apps/details?id=net.yuandev.onexray';
@@ -75,7 +74,13 @@ void main() {
       AppUpdateDestination.googlePlay,
       googlePlayUrl,
     ),
-    ('Windows', 'windows', false, AppUpdateDestination.githubRelease, releaseUrl),
+    (
+      'Windows',
+      'windows',
+      false,
+      AppUpdateDestination.githubRelease,
+      releaseUrl,
+    ),
     ('macOS SE', 'macos', true, AppUpdateDestination.githubRelease, releaseUrl),
     ('Linux', 'linux', false, AppUpdateDestination.githubRelease, releaseUrl),
   ]) {
@@ -188,31 +193,26 @@ void main() {
 
       expect(result.status, AppUpdateCheckStatus.available);
       await service.openUpdate(result.updateInfo!);
-      expect(launched, [
-        'https://github.com/Kup1ng/2xray/releases/latest',
-      ]);
+      expect(launched, ['https://github.com/Kup1ng/2xray/releases/latest']);
     },
   );
 
-  test(
-    'a rejected release page launch reports an opening failure',
-    () async {
-      launchSucceeded = false;
-      final service = AppUpdateService.forTesting(
-        client: client,
-        operatingSystem: 'windows',
-      );
-      final result = await service.checkForUpdate();
-      expect(result.status, AppUpdateCheckStatus.available);
+  test('a rejected release page launch reports an opening failure', () async {
+    launchSucceeded = false;
+    final service = AppUpdateService.forTesting(
+      client: client,
+      operatingSystem: 'windows',
+    );
+    final result = await service.checkForUpdate();
+    expect(result.status, AppUpdateCheckStatus.available);
 
-      await expectLater(
-        service.openUpdate(result.updateInfo!),
-        throwsA(isA<StateError>()),
-      );
+    await expectLater(
+      service.openUpdate(result.updateInfo!),
+      throwsA(isA<StateError>()),
+    );
 
-      expect(launched, [releaseUrl]);
-    },
-  );
+    expect(launched, [releaseUrl]);
+  });
 }
 
 class _ReleaseResponse implements HttpClientAdapter {

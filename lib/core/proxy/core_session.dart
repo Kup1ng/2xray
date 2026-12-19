@@ -100,10 +100,7 @@ final class ProcessProxyCoreSession implements ProxyCoreSession {
        executable =
            executable ??
            (Platform.isWindows
-               ? p.join(
-                   p.dirname(Platform.resolvedExecutable),
-                   '2xrayCore.exe',
-                 )
+               ? p.join(p.dirname(Platform.resolvedExecutable), '2xrayCore.exe')
                : LinuxFfiApi().corePath),
        _startProcess = startProcess ?? Process.start,
        _readProcessIdentityOverride = readProcessIdentity;
