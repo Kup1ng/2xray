@@ -15,9 +15,6 @@
 name: Update winget
 
 on:
-  release:
-    types:
-      - released
   workflow_dispatch:
     inputs:
       tag_name:
@@ -78,7 +75,7 @@ jobs:
 
       - name: Install uv
         if: steps.release.outputs.tag != ''
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: "0.x"
           enable-cache: false

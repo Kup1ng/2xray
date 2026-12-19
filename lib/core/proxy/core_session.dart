@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:onexray/core/ffi/base_ffi_api.dart';
 import 'package:onexray/core/ffi/linux_ffi_api.dart';
+import 'package:onexray/core/ffi/windows/core_process.dart';
 import 'package:onexray/core/pigeon/desktop_proxy_api.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
@@ -204,7 +205,6 @@ final class ProcessProxyCoreSession implements ProxyCoreSession {
         executable,
         desktopCoreRunArguments(
           dns: '',
-          interfaceName: '',
           configPath: config.path,
           errorFile: errorFile.path,
           setDns: false,
@@ -222,7 +222,7 @@ final class ProcessProxyCoreSession implements ProxyCoreSession {
         }),
       );
       _identity = Platform.isLinux
-          ? await LinuxProxyProcessIdentity().captureSpawned(
+          ? await LinuxProcessIdentity().captureSpawned(
               process.pid,
               await File(executable).resolveSymbolicLinks(),
             )
@@ -297,7 +297,7 @@ final class ProcessProxyCoreSession implements ProxyCoreSession {
     if (Platform.isWindows) {
       _WindowsProcessIdentity().terminate(identity);
     } else {
-      await LinuxProxyProcessIdentity().signalIfMatches(identity, 15);
+      await LinuxProcessIdentity().signalIfMatches(identity, 15);
     }
     var deadline = DateTime.now().add(const Duration(seconds: 3));
     while (DateTime.now().isBefore(deadline)) {
@@ -306,7 +306,7 @@ final class ProcessProxyCoreSession implements ProxyCoreSession {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     if (!Platform.isWindows) {
-      await LinuxProxyProcessIdentity().signalIfMatches(identity, 9);
+      await LinuxProcessIdentity().signalIfMatches(identity, 9);
     }
     deadline = DateTime.now().add(const Duration(seconds: 2));
     while (DateTime.now().isBefore(deadline)) {
@@ -323,7 +323,7 @@ final class ProcessProxyCoreSession implements ProxyCoreSession {
       return _readProcessIdentityOverride(processId);
     }
     if (Platform.isWindows) return _WindowsProcessIdentity().read(processId);
-    return LinuxProxyProcessIdentity().read(processId);
+    return LinuxProcessIdentity().read(processId);
   }
 }
 
@@ -356,19 +356,7 @@ final class _WindowsProcessIdentity {
 
   Map<String, dynamic> _readHandle(win32.HANDLE handle, int pid) =>
       using((arena) {
-        final created = arena<win32.FILETIME>();
-        final times = win32.GetProcessTimes(
-          handle,
-          created,
-          arena<win32.FILETIME>(),
-          arena<win32.FILETIME>(),
-          arena<win32.FILETIME>(),
-        );
-        if (!times.value) {
-          throw StateError(
-            'Unable to verify proxy Core creation time (${times.error.code}).',
-          );
-        }
+        final createdTicks = windowsProcessCreationTicks(handle, arena);
         const pathCapacity = 32768;
         final image = win32.PWSTR(arena<Uint16>(pathCapacity).cast());
         final length = arena<Uint32>()..value = pathCapacity;
@@ -384,8 +372,6 @@ final class _WindowsProcessIdentity {
           );
         }
         // Keep the original decimal FILETIME value for persisted identities.
-        final createdTicks =
-            (created.ref.dwHighDateTime << 32) | created.ref.dwLowDateTime;
         return {
           'platform': 'windows',
           'pid': pid,

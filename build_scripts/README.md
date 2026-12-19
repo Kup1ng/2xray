@@ -15,8 +15,8 @@ Platform tools and CI versions are defined in the [Build workflow](../.github/wo
 | --- | --- |
 | Apple | macOS, Xcode, SwiftPM, Fastlane and signing credentials. |
 | Android | Android SDK/NDK, compatible JDK, Fastlane and Play credentials; see [Gradle](../android/app/build.gradle.kts). |
-| Windows | Native x64/ARM64 host, Visual Studio C++, Windows SDK and matching Go/C tools. EXE/ZIP also need Dart Fastforge; EXE needs Inno Setup (`INNO_SETUP_PATH`). |
-| Linux | Native Linux toolchain, GTK/plugin dependencies, Dart Fastforge, native Fastforge 0.7.0-dev.7 for pacman, `rpmbuild`, `patchelf`, `bsdtar` and zstd (`rpm`, `patchelf`, `libarchive-tools`, `zstd` on Ubuntu build hosts). |
+| Windows | Native x64/ARM64 host, Visual Studio C++, Windows SDK and matching Go/C tools. EXE/ZIP use native Fastforge. EXE also requires Inno Setup (`INNO_SETUP_PATH`). |
+| Linux | Native Linux toolchain, GTK/plugin dependencies and native Fastforge. Install `dpkg-dev`, `rpm`, `patchelf`, `libarchive-tools` and `zstd` on Ubuntu build hosts. |
 
 Linux hosts also need `clang`, `pkg-config`, `libgtk-3-dev`, `libx11-dev` and
 `libxi-dev` when building Android: Dart-based FFI generation runs the
@@ -26,24 +26,29 @@ From the App root:
 
 ```shell
 uv sync --project build_scripts
-# Only for Linux or Windows EXE/ZIP:
-dart pub global activate fastforge
 ```
 
-On Linux, install the official native Fastforge CLI separately for pacman. Keep
-the Dart CLI on `PATH` for ZIP/DEB/RPM:
+Linux builds and Windows EXE/ZIP builds use the latest stable native CLI from
+the [official Fastforge installer](https://github.com/fastforgedev/fastforge#installation).
 
-```shell
-export FASTFORGE_VERSION=0.7.0-dev.7
-export FASTFORGE_INSTALL_DIR="$HOME/.local/share/onexray-fastforge-native"
-curl -fsSL "https://raw.githubusercontent.com/fastforgedev/fastforge/v$FASTFORGE_VERSION/install.sh" | sh
-export ONEXRAY_FASTFORGE_PACMAN="$FASTFORGE_INSTALL_DIR/fastforge"
+On Linux, run:
+
+```bash
+set -o pipefail
+curl -fsSL https://fastforge.dev/install.sh | sh
 ```
 
-The Build workflow sets this executable path automatically. A manually installed
-native CLI named `fastforge-native` is also accepted when the variable is unset.
-The native CLI is pinned because the Dart pacman maker does not produce valid
-Arch package metadata; no Fastforge implementation is modified or embedded.
+On Windows, save the script before running it so PowerShell reads its UTF-8 encoding.
+
+```powershell
+$installer = Join-Path $env:TEMP 'install-fastforge.ps1'
+Invoke-WebRequest https://fastforge.dev/install.ps1 -OutFile $installer
+& $installer
+```
+
+The installers place the executable in `~/.local/bin` on Linux and
+`%LOCALAPPDATA%\fastforge\bin` on Windows. Keep that directory on `PATH`
+ahead of any older Dart Pub installation.
 
 Keep `LIBXRAY_REF=main` unless explicitly instructed otherwise. Run Flutter/Dart
 commands serially.
@@ -56,7 +61,7 @@ packaging. Check target architecture support before replacing a setup step.
 
 Use the latest supported major tag for Actions. When upstream does not publish
 major or minor aliases, use an available release tag: `setup-uv` currently needs
-`v10.3.3` because neither `v10` nor `v10.3` exists. Keep tool versions within the
+`v10.4.0` because neither `v10` nor `v10.4` exists. Keep tool versions within the
 project's compatibility limits; the current Gradle wrapper supports Java 27.
 
 | Workload | Runner image |
@@ -79,18 +84,19 @@ uses the `xcode-27` label; `macos-27` is not an available runner label.
 | [Microsoft Store](../.github/workflows/publish-microsoft-store.yml) | One Windows job downloads the Build metadata and Store packages, then bundles the two MSIX files selected by the verifier. |
 | [WinGet](../.github/workflows/update-winget.yml): `winget` | Rust, uv and cargo-install Actions provide tooling; Komac and the manifest helper retain release checks, generation and submission. |
 
-The shared [Flutter Action](../.github/actions/setup-flutter/action.yml) uses
-[subosito/flutter-action](https://github.com/subosito/flutter-action) for macOS
-and x64 hosts. Windows/Linux ARM64 have no stable SDK archives in Flutter's
-release index, so `actions/checkout` obtains `flutter/flutter@stable` and Flutter
-bootstraps its native Dart SDK. Both paths expose `FLUTTER_ROOT`, `PUB_CACHE` and
-the Pub executable directory, including Fastforge.
+The shared [Flutter Action](../.github/actions/setup-flutter/action.yml) clones
+`flutter/flutter@stable` directly into `RUNNER_TEMP/flutter-sdk` (outside
+`GITHUB_WORKSPACE`) and lets Flutter bootstrap its native Dart SDK on every
+host OS and architecture (macOS, Linux x64/ARM64, and Windows x64/ARM64). This
+avoids archive-index gaps on Windows/Linux ARM64 and third-party unpacker
+dependencies on Windows, while exposing `FLUTTER_ROOT`, `PUB_CACHE` and the Pub
+executable directory for Flutter tooling.
 
 [setup-uv](https://github.com/astral-sh/setup-uv) replaces pip-based installation.
 [release-downloader](https://github.com/robinraju/release-downloader) handles
 release asset downloads and LLVM-MinGW extraction. Inno Setup uses the latest
-stable 7.0.x patch to match Komac main's current
-[parser limit](https://github.com/russellbanks/inno/blob/v0.7.3/core/src/lib.rs#L162).
+stable 7.1.x patch to match Komac main's current
+[parser limit](https://github.com/russellbanks/inno/blob/v0.7.6/core/src/lib.rs#L148).
 Recheck parser support before increasing the minor version. Silent installation
 uses a short PowerShell step.
 
@@ -165,20 +171,21 @@ architectures and nested code signatures in the actual distribution artifacts.
 
 ## Linux
 
-The native x86_64 and ARM64 jobs use Dart Fastforge for ZIP, DEB and RPM, then
-native Fastforge for pacman with `--skip-build`, reusing the release bundle.
+The x86_64 and ARM64 jobs each build one Flutter release bundle. Native Fastforge
+packages it as ZIP, DEB, RPM and pacman in a single invocation and calculates the
+DEB's installed size from its packaged contents.
 Artifacts are `OneXray-linux-x86_64.<ext>` and
 `OneXray-linux-aarch64.<ext>`, where pacman's extension is `pkg.tar.zst`.
 The Build workflow uploads all four formats; Publish requires both architectures'
 packages. A failed packager or missing current-version file prevents collection.
 
-The [RPM configuration](../linux/packaging/rpm/make_config.yaml) declares Fedora
-runtime dependencies. Its `postinstall_scripts` hook runs
-`setcap cap_net_admin,cap_net_raw+eip /usr/share/onexray/OneXrayCore` during first
-installation and upgrades. The Dart Fastforge RPM maker installs the bundle in
-`/usr/share/onexray`; the [DEB configuration](../linux/packaging/deb/make_config.yaml)
-uses `/opt/OneXray`. The app runs as the normal user; ZIP users still set Core
-capabilities manually after extraction or replacing Core.
+The [RPM configuration](../linux/packaging/rpm/make_config.yaml) and
+[DEB configuration](../linux/packaging/deb/make_config.yaml) declare their
+runtime dependencies. Both packages install the bundle in `/opt/OneXray` and
+run `setcap cap_net_admin,cap_net_raw+eip /opt/OneXray/OneXrayCore` on
+installation and upgrade. RPM also provides the `onexray` launcher.
+The app runs as the normal user. ZIP users set Core capabilities manually
+after extraction or replacing Core.
 
 On Fedora, install or update the downloaded package with:
 
@@ -208,9 +215,10 @@ Linux runtime baseline: kernel 5.3+, glibc 2.39+, GLib 2.80+ and GTK 3.
 is `exe`, never a package-identity fallback. `ONEXRAY_WINDOWS_ARCH=x64|arm64` defaults
 to the host and requires matching toolchains.
 
-- **EXE/ZIP:** Xray native TUN/Wintun and current-user Startup shortcut. Fastforge
-  builds once for both packages; temporary Inno architecture/version changes are
-  restored even on failure. Keep the released installer identity and user scope.
+- **EXE/ZIP:** Xray native TUN/Wintun and current-user Startup shortcut. Native
+  Fastforge builds both packages from one Flutter release bundle. The Inno
+  template uses the marketing version for the installer and selects its allowed
+  architecture from the packaged binary. Flutter retains its build number.
 - **MSIX:** Vole UWP Provider and Session Host supervise Core through private SOCKS;
   the package uses `VoleStartup`. Run it installed, not as a bare EXE.
 - Both modes currently ship the same native file set via [app.cmake](../windows/app.cmake),
@@ -271,7 +279,29 @@ apply. If rerunning metadata to resolve dependencies again, rerun its dependent
 build jobs together.
 
 - [Publish](../.github/workflows/publish.yml) selects GitHub pre-release files,
-  excluding Store packages. Stable promotion is separate.
+  excluding Store packages. When the target includes macOS SE or Windows EXE
+  artifacts, [appcast.py](appcast.py) signs `OneXray-macos-universal.zip`
+  (`sparkle:os="macos"`, extracting `CFBundleVersion` and `CFBundleShortVersionString`
+  from the archived `Info.plist`), `OneXray-windows-amd64.exe` (`windows-x64`)
+  and `OneXray-windows-arm64.exe` (`windows-arm64`) with the Ed25519 private key
+  in `APP_UPDATE_EDDSA_PRIVATE_KEY`, cross-checks the derived public key against
+  both `macos_se/Runner/Info.plist` (`SUPublicEDKey`) and
+  `lib/core/app_update/ed25519.dart` (`appUpdateEd25519PublicKey`), and uploads
+  `appcast.xml` alongside the release assets. Stable promotion is separate.
+  Store the Base64 32-byte Ed25519 private seed in the `YuanDevTeam`
+  organization secret `APP_UPDATE_EDDSA_PRIVATE_KEY` (scoped to `OneXray`) and
+  keep the matching Base64 32-byte public key in both
+  `macos_se/Runner/Info.plist` and `lib/core/app_update/ed25519.dart`.
+
+  In `macos_se`, Sparkle 2 (`2.11.0`) is integrated via SwiftPM exclusively in
+  `macos_se/Runner.xcodeproj` (never in `pubspec.yaml` or `macos/`), using
+  `SUEnableInstallerLauncherService = true` and the `$(PRODUCT_BUNDLE_IDENTIFIER)-spks` /
+  `-spki` mach-lookup sandbox exceptions; [Fastfile](../macos_se/fastlane/Fastfile)
+  verifies (and if needed inside-out signs without `--deep`) Sparkle's nested
+  XPC/helper binaries with Developer ID + Hardened Runtime before notarization.
+  On Windows EXE, [inno_setup.iss](../windows/packaging/exe/inno_setup.iss)
+  preserves silent winget installs (`skipifsilent`) and relaunches `OneXray.exe`
+  after silent in-app updates only when passed `/ONEXRAY_RELAUNCH=1`.
 - [Microsoft Store](../.github/workflows/publish-microsoft-store.yml) selects x64
   and ARM64 MSIX files for MakeAppx bundling; Partner Center submission is manual.
 - [WinGet](../.github/workflows/update-winget.yml) uses stable published EXE assets.

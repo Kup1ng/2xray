@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/widgets.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/pigeon/flutter_api.dart';
@@ -12,6 +13,7 @@ import 'package:onexray/service/connect/ordinary_plan.dart';
 export 'package:onexray/service/connect/ordinary_plan.dart'
     show OrdinaryPlanRestore;
 import 'package:onexray/service/connect/preparation.dart';
+import 'package:onexray/service/connect/probe_session.dart';
 import 'package:onexray/service/connect/runtime.dart';
 import 'package:onexray/service/connect/runtime_host.dart';
 import 'package:onexray/service/connect/settings.dart';
@@ -107,16 +109,19 @@ class ConnectionCoordinator with WidgetsBindingObserver {
   final Stream<VpnStatus> _statusEvents;
   final Future<void> Function() _observeStatus;
   final void Function() _disposeStatus;
+  final VoidCallback? Function() _cancelUplinkRecovery;
   final _commands = CommandSerialExecutor();
   final state = ValueNotifier(const ConnectionView());
   final startupProbeFailure = ValueNotifier<int?>(null);
   Timer? _startupProbeTimer;
-  ConnectionRuntime? _startupProbeRuntime;
+  final StartupProbeSessions _probeSessions;
+  String? _startupProbeSessionId;
   int _startupProbeEpoch = 0;
   bool _startupProbeScheduled = false;
   Future<void>? _initializing;
   Future<void>? _connectRequested;
   StreamSubscription<VpnStatus>? _statusSubscription;
+  StreamSubscription<WindowsUplinkChange>? _uplinkSubscription;
   Timer? _trafficPoll;
   bool _refreshing = false;
   bool _readingTraffic = false;
@@ -129,6 +134,7 @@ class ConnectionCoordinator with WidgetsBindingObserver {
   int _trafficGeneration = 0;
   bool _commandActive = false;
   Completer<void>? _cancel;
+  VoidCallback? _resumeUplinkAfterDataClear;
   _NativePreparation? _nativePreparation;
   ConnectionRuntime? _pendingRuntime;
   Set<int> _preparingNodeIds = {};
@@ -147,10 +153,12 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     Future<ConnectionTraffic> Function(ConnectionRuntime)? readTraffic,
     Future<ConnectionRuntime?> Function()? readRuntime,
     Future<bool?> Function(ConnectionRuntime)? probe,
+    this._probeSessions = const StartupProbeSessions(),
     this.startupProbeDelay = const Duration(seconds: 1),
     Stream<VpnStatus>? statusEvents,
     Future<void> Function()? observeStatus,
     void Function()? disposeStatus,
+    VoidCallback? Function()? cancelUplinkRecovery,
     Future<String?> Function()? beginPreparation,
     Future<void> Function(String)? finishPreparation,
     Future<void> Function(bool)? setApnsPresetPending,
@@ -158,7 +166,9 @@ class ConnectionCoordinator with WidgetsBindingObserver {
        _statusEvents =
            statusEvents ?? AppFlutterApi().vpnStatusController.stream,
        _observeStatus = observeStatus ?? AppHostApi().observeVpnStatus,
-       _disposeStatus = disposeStatus ?? AppHostApi().disposeVpnStatus {
+       _disposeStatus = disposeStatus ?? AppHostApi().disposeVpnStatus,
+       _cancelUplinkRecovery =
+           cancelUplinkRecovery ?? AppHostApi().cancelUplinkRecovery {
     final host = ConnectionRuntimeHost(
       prefersProxy: () async =>
           (await configuration).policy.usesProxy(connectionPlatform),
@@ -228,6 +238,8 @@ class ConnectionCoordinator with WidgetsBindingObserver {
               _onNativeStatus,
               onError: _onStatusError,
             );
+            _uplinkSubscription ??= AppFlutterApi().windowsUplinkChanged.stream
+                .listen(_onWindowsUplinkChanged);
             await _observeStatus();
           }
           var current = await _inspect(await _currentRuntime());
@@ -259,6 +271,8 @@ class ConnectionCoordinator with WidgetsBindingObserver {
         .catchError((Object error, StackTrace stack) {
           unawaited(_statusSubscription?.cancel());
           _statusSubscription = null;
+          unawaited(_uplinkSubscription?.cancel());
+          _uplinkSubscription = null;
           _initializing = null;
           _disposeStatus();
           state.value = ConnectionView(
@@ -365,6 +379,9 @@ class ConnectionCoordinator with WidgetsBindingObserver {
         !_refreshing &&
         _pendingStatus == null &&
         state.value.phase == phase &&
+        // A new native run can reuse the snapshot and arrive as "connected"
+        // if the intermediate stop/start happened while Flutter was away.
+        phase != ConnectionPhase.connected &&
         state.value.issue != 'runtimeUnavailable') {
       return;
     }
@@ -538,6 +555,19 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _onWindowsUplinkChanged(WindowsUplinkChange change) async {
+    if (_closed) return;
+    final generation = _cancellationGeneration;
+    try {
+      await initialize();
+      final next = await configuration;
+      if (_closed || generation != _cancellationGeneration) return;
+      await apply(next, connect: true, windowsUplinkChange: change);
+    } catch (error) {
+      ygLogger('Windows VPN uplink reconnect: $error');
+    }
+  }
+
   Future<void> connect() =>
       _connectRequested ??= _connectOnce(_cancellationGeneration)
           .whenComplete(() => _connectRequested = null);
@@ -567,6 +597,7 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     bool affectsRuntime = true,
     bool allowReconnect = true,
     String? expectedConfiguration,
+    WindowsUplinkChange? windowsUplinkChange,
     Future<void> Function()? writeAssets,
     Future<void> Function()? validateAssets,
     ConfigurationImportDraft? imported,
@@ -575,7 +606,7 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     // Capture before entering the queue: Stop also invalidates requests still
     // waiting for configuration, native inspection or the Geodata file queue.
     final generation = _cancellationGeneration;
-    return _run(() async {
+    Future<void> applyConfiguration() async {
       if (connect && disconnect) {
         throw ArgumentError('Conflicting connection action');
       }
@@ -585,8 +616,23 @@ class ConnectionCoordinator with WidgetsBindingObserver {
           stored.encode() != expectedConfiguration) {
         throw const ConnectionHostException('configurationChanged');
       }
+      if (windowsUplinkChange != null) {
+        if (stored.policy.usesProxy(ConnectionPlatform.windows)) return;
+        // A harmless edit may have committed while the handover was queued.
+        next = stored;
+      }
       next = await OrdinaryPlanService(db).retain(stored, next);
-      final knownRuntime = await _currentRuntime();
+      final knownRuntime = windowsUplinkChange == null
+          ? await _currentRuntime()
+          : await _readRuntime();
+      if (windowsUplinkChange != null &&
+          (knownRuntime == null ||
+              knownRuntime.platform != ConnectionPlatform.windows ||
+              knownRuntime.isProxy ||
+              knownRuntime.request.snapshotToken !=
+                  windowsUplinkChange.snapshotToken)) {
+        return;
+      }
       late final HostConnection current;
       var reconnectAfterCleanup = false;
       try {
@@ -605,6 +651,15 @@ class ConnectionCoordinator with WidgetsBindingObserver {
         current = await _stopKnownProxy(knownRuntime!);
         _publish(current);
         reconnectAfterCleanup = affectsRuntime;
+      }
+      if (windowsUplinkChange != null &&
+          !windowsUplinkChange.canRestart(
+            (current.connected ? current.runtime : knownRuntime)
+                ?.request
+                .snapshotToken,
+            current.status,
+          )) {
+        return;
       }
       final shouldStart =
           !disconnect &&
@@ -820,12 +875,26 @@ class ConnectionCoordinator with WidgetsBindingObserver {
       return GeoDataService().withFiles(
         () => imported?.save(save) ?? save(() async {}),
       );
-    });
+    }
+
+    // Inspect Windows after both queues have drained. A Settings disconnect
+    // can leave the saved token intact while an earlier command holds either.
+    return _run(
+      windowsUplinkChange == null
+          ? applyConfiguration
+          : () => GeoDataService().withFiles(applyConfiguration),
+    );
   }
 
   void cancel() {
+    _cancelPendingCommands();
+  }
+
+  VoidCallback? _cancelPendingCommands() {
+    final resumeUplink = _cancelUplinkRecovery();
     _cancellationGeneration++;
     if (_cancel?.isCompleted == false) _cancel!.complete();
+    return resumeUplink;
   }
 
   /// Native Stop already handled the tunnel; retire only its old Dart work.
@@ -854,21 +923,33 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     }
   }
 
-  Future<void> disconnect() {
+  Future<T> _queueStop<T>(
+    Future<T> Function(AsyncCallback stop) enqueue,
+  ) async {
+    // Data cleanup owns the uplink suspension while the queue is paused.
+    if (_commands.isPaused) return enqueue(_stopForMaintenance);
     _invalidateStartupProbe();
-    cancel();
-    return _run(_stopForMaintenance);
+    var resumeUplink = _cancelPendingCommands();
+    try {
+      return await enqueue(() async {
+        await _stopForMaintenance();
+        resumeUplink = null;
+      });
+    } catch (_) {
+      resumeUplink?.call();
+      rethrow;
+    }
   }
+
+  Future<void> disconnect() => _queueStop(_run);
 
   /// Keep platform maintenance in the same queue as connection changes. Data
   /// cleanup waits for this command too, rather than sharing its pause marker.
   Future<T> withStoppedVpn<T>(Future<T> Function() action) {
-    _invalidateStartupProbe();
-    cancel();
-    Future<T> run() => _commands.run(() async {
+    Future<T> run(AsyncCallback stop) => _commands.run(() async {
       late T result;
       await _executeCommand(() async {
-        await _stopForMaintenance();
+        await stop();
         state.value = const ConnectionView(
           phase: ConnectionPhase.disconnecting,
         );
@@ -884,20 +965,29 @@ class ConnectionCoordinator with WidgetsBindingObserver {
       });
       return result;
     });
-    return _ready ? run() : initialize().then((_) => run());
+    return _queueStop(
+      (stop) => _ready ? run(stop) : initialize().then((_) => run(stop)),
+    );
   }
 
   Future<void> pauseForDataClear() {
     _invalidateStartupProbe();
-    cancel();
+    _resumeUplinkAfterDataClear = _cancelPendingCommands();
     return _commands.pause();
   }
 
-  void resumeAfterDataClear() => _commands.resume();
+  void resumeAfterDataClear() {
+    _commands.resume();
+    _resumeUplinkAfterDataClear?.call();
+    _resumeUplinkAfterDataClear = null;
+  }
 
   /// Clear-data already drained the connection queue. Do not take it again
   /// from inside the Geodata file queue.
-  Future<void> stopForMaintenance() => _executeCommand(_stopForMaintenance);
+  Future<void> stopForMaintenance() async {
+    await _executeCommand(_stopForMaintenance);
+    _resumeUplinkAfterDataClear = null;
+  }
 
   Future<void> _stopForMaintenance() async {
     _invalidateStartupProbe();
@@ -1089,6 +1179,15 @@ class ConnectionCoordinator with WidgetsBindingObserver {
       permission: permission,
       error: error,
     );
+    if (!liveTraffic) {
+      final runtime = current.runtime;
+      final id = current.sessionId;
+      final session = current.connected && runtime != null && id != null
+          ? '${runtime.platform.name}:${runtime.request.captureMode}:$id'
+          : null;
+      if (session != _startupProbeSessionId) _invalidateStartupProbe();
+      _startupProbeSessionId = session;
+    }
     _syncTrafficSampling();
     _syncStartupProbe();
   }
@@ -1097,64 +1196,24 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     _startupProbeEpoch++;
     _startupProbeTimer?.cancel();
     _startupProbeTimer = null;
-    _startupProbeRuntime = null;
+    _startupProbeSessionId = null;
     _startupProbeScheduled = false;
     startupProbeFailure.value = null;
-  }
-
-  static bool _hasPreparedAppleTime(ConnectionRuntime runtime) {
-    if (runtime.platform != ConnectionPlatform.ios) return false;
-    final metadata = runtime.request.metadataJson;
-    if (metadata == null) return false;
-    try {
-      return (jsonDecode(metadata) as Map<String, dynamic>)['startedAt'] ==
-          runtime.startedAt.microsecondsSinceEpoch;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static bool _sameStartupProbeSession(
-    ConnectionRuntime previous,
-    ConnectionRuntime current,
-  ) {
-    if (previous.identity == current.identity) return true;
-    // NE's connected time replaces preparation time without starting a new
-    // session. A later different native time still identifies a saved restart.
-    return previous.platform == ConnectionPlatform.ios &&
-        current.platform == ConnectionPlatform.ios &&
-        previous.request.metadataJson == current.request.metadataJson &&
-        previous.request.metricsPort == current.request.metricsPort &&
-        previous.xrayJson == current.xrayJson &&
-        (_hasPreparedAppleTime(previous) || _hasPreparedAppleTime(current));
   }
 
   bool _isCurrentStartupProbe(int epoch) =>
       !_closed &&
       epoch == _startupProbeEpoch &&
-      _startupProbeRuntime != null &&
+      _startupProbeSessionId != null &&
       state.value.phase == ConnectionPhase.connected &&
       state.value.runtime != null &&
-      _sameStartupProbeSession(_startupProbeRuntime!, state.value.runtime!) &&
       (_pendingStatus == null || _pendingStatus == VpnStatus.connected);
 
   void _syncStartupProbe() {
     if (_closed) return;
     final view = state.value;
     final runtime = view.runtime;
-    if (view.phase != ConnectionPhase.connected || runtime == null) {
-      if (_startupProbeRuntime != null) _invalidateStartupProbe();
-      return;
-    }
-    final previous = _startupProbeRuntime;
-    if (previous == null || !_sameStartupProbeSession(previous, runtime)) {
-      _invalidateStartupProbe();
-      _startupProbeRuntime = runtime;
-    } else if (previous.identity != runtime.identity &&
-        !_hasPreparedAppleTime(runtime)) {
-      // Keep a known native timestamp if a later read only has saved metadata.
-      _startupProbeRuntime = runtime;
-    }
+    if (view.phase != ConnectionPhase.connected || runtime == null) return;
     if (_startupProbeScheduled ||
         !_ready ||
         !_appVisible ||
@@ -1168,17 +1227,36 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     _startupProbeScheduled = true;
     _startupProbeTimer = Timer(startupProbeDelay, () {
       _startupProbeTimer = null;
-      if (!_isCurrentStartupProbe(epoch)) return;
+      if (_closed ||
+          epoch != _startupProbeEpoch ||
+          state.value.phase != ConnectionPhase.connected) {
+        return;
+      }
       if (!_appVisible || _commandActive || _refreshing || _commands.isPaused) {
         _startupProbeScheduled = false;
         return;
       }
-      unawaited(_runStartupProbe(runtime, epoch));
+      final session = _startupProbeSessionId;
+      if (session == null) {
+        // An inactive window already reconciles on resume.
+        if (!_observingLifecycle ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.inactive) {
+          unawaited(refresh());
+        }
+      } else if (_isCurrentStartupProbe(epoch)) {
+        unawaited(_runStartupProbe(runtime, epoch, session));
+      }
     });
   }
 
-  Future<void> _runStartupProbe(ConnectionRuntime runtime, int epoch) async {
+  Future<void> _runStartupProbe(
+    ConnectionRuntime runtime,
+    int epoch,
+    String session,
+  ) async {
     try {
+      if (!_probeSessions.claim(session, proxy: runtime.isProxy)) return;
       final reachable = await _probe(runtime);
       if (reachable == false && _appVisible && _isCurrentStartupProbe(epoch)) {
         startupProbeFailure.value = epoch;
@@ -1225,6 +1303,7 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     if (_observingLifecycle) WidgetsBinding.instance.removeObserver(this);
     cancel();
     unawaited(_statusSubscription?.cancel());
+    unawaited(_uplinkSubscription?.cancel());
     _disposeStatus();
     _trafficPoll?.cancel();
     startupProbeFailure.dispose();

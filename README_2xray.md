@@ -1,6 +1,6 @@
 # 2xray
 
-2xray is a fork of [OneXray](https://github.com/YuanDevTeam/OneXray) v26.11.7 with a more capable Smart routing mode, aimed at Windows TUN (VPN) use.
+2xray is a fork of [OneXray](https://github.com/YuanDevTeam/OneXray) v26.12.3 with a more capable Smart routing mode, aimed at Windows TUN (VPN) use.
 
 ## What's new
 

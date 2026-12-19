@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show protected;
 import 'package:isolate_manager/isolate_manager.dart';
+import 'package:onexray/core/ffi/core_process_monitor.dart';
 import 'package:onexray/core/ffi/generated_bindings.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/core/pigeon/model.dart';
@@ -14,22 +15,17 @@ import 'package:path/path.dart' as p;
 
 List<String> desktopCoreRunArguments({
   required String dns,
-  required String interfaceName,
   required String configPath,
   String? errorFile,
   bool? setDns,
 }) {
-  if (configPath.isEmpty ||
-      (setDns != false && (dns.isEmpty || interfaceName.isEmpty))) {
-    throw const FormatException(
-      'Desktop Core DNS, interface, or config path is missing',
-    );
+  if (configPath.isEmpty || (setDns != false && dns.isEmpty)) {
+    throw const FormatException('Desktop Core DNS or config path is missing');
   }
   return <String>[
     'run',
     if (setDns != null) '-set-dns=$setDns',
-    if (dns.isNotEmpty) ...['-dns', '$dns:53'],
-    if (interfaceName.isNotEmpty) ...['-interface', interfaceName],
+    if (setDns != false) ...['-dns', '$dns:53'],
     '-config',
     configPath,
     if (errorFile != null) ...['-error-file', errorFile],
@@ -139,10 +135,32 @@ abstract class BaseFfiApi {
   }
 
   @protected
-  NativeVpnCommandResult commandSuccess({VpnStatus? status}) {
+  Future<NativeVpnCommandResult> readMonitoredStatus(
+    CoreProcessMonitor monitor, {
+    required VpnStatus? transition,
+    required Future<String?> Function(int pid) sessionId,
+  }) async {
+    final pids = await monitor.readPids();
+    final status =
+        transition ??
+        (pids.isEmpty ? VpnStatus.disconnected : VpnStatus.connected);
+    return commandSuccess(
+      status: status,
+      sessionId: status == VpnStatus.connected && pids.length == 1
+          ? await sessionId(pids.single)
+          : null,
+    );
+  }
+
+  @protected
+  NativeVpnCommandResult commandSuccess({
+    VpnStatus? status,
+    String? sessionId,
+  }) {
     return NativeVpnCommandResult(
       state: NativeVpnCommandState.success,
       status: status,
+      sessionId: sessionId,
       permission: _permissionNotRequired(),
     );
   }

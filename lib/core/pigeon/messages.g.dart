@@ -113,6 +113,17 @@ int _deepHash(Object? value) {
 
 enum VpnStatus { disconnecting, disconnected, connecting, connected }
 
+enum NativeAppUpdateStage {
+  idle,
+  checking,
+  downloading,
+  extracting,
+  readyToRestart,
+  installing,
+  upToDate,
+  failed,
+}
+
 enum PlatformPermissionKind {
   none,
   androidVpn,
@@ -140,6 +151,65 @@ enum NativeLaunchAtLoginState {
   requiresApproval,
   unavailable,
   error,
+}
+
+class NativeAppUpdateState {
+  NativeAppUpdateState({
+    required this.stage,
+    this.version,
+    this.progress,
+    this.message,
+  });
+
+  NativeAppUpdateStage stage;
+
+  String? version;
+
+  double? progress;
+
+  String? message;
+
+  List<Object?> _toList() {
+    return <Object?>[stage, version, progress, message];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeAppUpdateState decode(Object result) {
+    result as List<Object?>;
+    return NativeAppUpdateState(
+      stage: result[0]! as NativeAppUpdateStage,
+      version: result[1] as String?,
+      progress: result[2] as double?,
+      message: result[3] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeAppUpdateState || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(stage, other.stage) &&
+        _deepEquals(version, other.version) &&
+        _deepEquals(progress, other.progress) &&
+        _deepEquals(message, other.message);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeAppUpdateState(stage: $stage, version: $version, progress: $progress, message: $message)';
+  }
 }
 
 class AndroidAutomationSettings {
@@ -392,6 +462,8 @@ class NativeVpnCommandResult {
     this.status,
     this.permission,
     this.message,
+    this.sessionId,
+    this.connectedAtMilliseconds,
   });
 
   NativeVpnCommandState state;
@@ -402,8 +474,19 @@ class NativeVpnCommandResult {
 
   String? message;
 
+  String? sessionId;
+
+  int? connectedAtMilliseconds;
+
   List<Object?> _toList() {
-    return <Object?>[state, status, permission, message];
+    return <Object?>[
+      state,
+      status,
+      permission,
+      message,
+      sessionId,
+      connectedAtMilliseconds,
+    ];
   }
 
   Object encode() {
@@ -417,6 +500,8 @@ class NativeVpnCommandResult {
       status: result[1] as VpnStatus?,
       permission: result[2] as PlatformPermissionResult?,
       message: result[3] as String?,
+      sessionId: result[4] as String?,
+      connectedAtMilliseconds: result[5] as int?,
     );
   }
 
@@ -432,7 +517,9 @@ class NativeVpnCommandResult {
     return _deepEquals(state, other.state) &&
         _deepEquals(status, other.status) &&
         _deepEquals(permission, other.permission) &&
-        _deepEquals(message, other.message);
+        _deepEquals(message, other.message) &&
+        _deepEquals(sessionId, other.sessionId) &&
+        _deepEquals(connectedAtMilliseconds, other.connectedAtMilliseconds);
   }
 
   @override
@@ -441,7 +528,7 @@ class NativeVpnCommandResult {
 
   @override
   String toString() {
-    return 'NativeVpnCommandResult(state: $state, status: $status, permission: $permission, message: $message)';
+    return 'NativeVpnCommandResult(state: $state, status: $status, permission: $permission, message: $message, sessionId: $sessionId, connectedAtMilliseconds: $connectedAtMilliseconds)';
   }
 }
 
@@ -501,41 +588,47 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is VpnStatus) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is PlatformPermissionKind) {
+    } else if (value is NativeAppUpdateStage) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    } else if (value is PlatformPermissionState) {
+    } else if (value is PlatformPermissionKind) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    } else if (value is NativeVpnCommandState) {
+    } else if (value is PlatformPermissionState) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    } else if (value is AppleVpnRemovalResult) {
+    } else if (value is NativeVpnCommandState) {
       buffer.putUint8(133);
       writeValue(buffer, value.index);
-    } else if (value is NativeLaunchAtLoginState) {
+    } else if (value is AppleVpnRemovalResult) {
       buffer.putUint8(134);
       writeValue(buffer, value.index);
-    } else if (value is AndroidAutomationSettings) {
+    } else if (value is NativeLaunchAtLoginState) {
       buffer.putUint8(135);
-      writeValue(buffer, value.encode());
-    } else if (value is BackupLocation) {
+      writeValue(buffer, value.index);
+    } else if (value is NativeAppUpdateState) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is AppleVpnCapabilities) {
+    } else if (value is AndroidAutomationSettings) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is NativeLaunchAtLoginResult) {
+    } else if (value is BackupLocation) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is PlatformPermissionResult) {
+    } else if (value is AppleVpnCapabilities) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is NativeVpnCommandResult) {
+    } else if (value is NativeLaunchAtLoginResult) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is AndroidAppInfo) {
+    } else if (value is PlatformPermissionResult) {
       buffer.putUint8(141);
+      writeValue(buffer, value.encode());
+    } else if (value is NativeVpnCommandResult) {
+      buffer.putUint8(142);
+      writeValue(buffer, value.encode());
+    } else if (value is AndroidAppInfo) {
+      buffer.putUint8(143);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -550,32 +643,37 @@ class _PigeonCodec extends StandardMessageCodec {
         return value == null ? null : VpnStatus.values[value];
       case 130:
         final value = readValue(buffer) as int?;
-        return value == null ? null : PlatformPermissionKind.values[value];
+        return value == null ? null : NativeAppUpdateStage.values[value];
       case 131:
         final value = readValue(buffer) as int?;
-        return value == null ? null : PlatformPermissionState.values[value];
+        return value == null ? null : PlatformPermissionKind.values[value];
       case 132:
         final value = readValue(buffer) as int?;
-        return value == null ? null : NativeVpnCommandState.values[value];
+        return value == null ? null : PlatformPermissionState.values[value];
       case 133:
         final value = readValue(buffer) as int?;
-        return value == null ? null : AppleVpnRemovalResult.values[value];
+        return value == null ? null : NativeVpnCommandState.values[value];
       case 134:
         final value = readValue(buffer) as int?;
-        return value == null ? null : NativeLaunchAtLoginState.values[value];
+        return value == null ? null : AppleVpnRemovalResult.values[value];
       case 135:
-        return AndroidAutomationSettings.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : NativeLaunchAtLoginState.values[value];
       case 136:
-        return BackupLocation.decode(readValue(buffer)!);
+        return NativeAppUpdateState.decode(readValue(buffer)!);
       case 137:
-        return AppleVpnCapabilities.decode(readValue(buffer)!);
+        return AndroidAutomationSettings.decode(readValue(buffer)!);
       case 138:
-        return NativeLaunchAtLoginResult.decode(readValue(buffer)!);
+        return BackupLocation.decode(readValue(buffer)!);
       case 139:
-        return PlatformPermissionResult.decode(readValue(buffer)!);
+        return AppleVpnCapabilities.decode(readValue(buffer)!);
       case 140:
-        return NativeVpnCommandResult.decode(readValue(buffer)!);
+        return NativeLaunchAtLoginResult.decode(readValue(buffer)!);
       case 141:
+        return PlatformPermissionResult.decode(readValue(buffer)!);
+      case 142:
+        return NativeVpnCommandResult.decode(readValue(buffer)!);
+      case 143:
         return AndroidAppInfo.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -990,6 +1088,112 @@ class BridgeDesktopProxyApi {
   }
 }
 
+/// macOS SE native Sparkle updater; unavailable on Mac App Store builds.
+class MacOSAppUpdateHostApi {
+  /// Constructor for [MacOSAppUpdateHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  MacOSAppUpdateHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  Future<bool> isSupported() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.MacOSAppUpdateHostApi.isSupported$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  Future<NativeAppUpdateState> readState() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.MacOSAppUpdateHostApi.readState$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as NativeAppUpdateState;
+  }
+
+  Future<void> startUpdate() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.MacOSAppUpdateHostApi.startUpdate$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<void> installAndRelaunch() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.MacOSAppUpdateHostApi.installAndRelaunch$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<void> cancelPendingUpdate() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.MacOSAppUpdateHostApi.cancelPendingUpdate$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+}
+
 class AppleWidgetHostApi {
   /// Constructor for [AppleWidgetHostApi]. The [binaryMessenger] named argument is
   /// available for dependency injection. If it is left null, the default
@@ -1102,24 +1306,6 @@ class AppleWidgetHostApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as NativeVpnCommandResult;
-  }
-
-  Future<int?> connectedAtMilliseconds() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.onexray.AppleWidgetHostApi.connectedAtMilliseconds$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-    return pigeonVar_replyValue as int?;
   }
 
   Future<void> setStartBlocked(bool blocked) async {
@@ -1452,6 +1638,8 @@ abstract class BridgeFlutterApi {
 
   Future<void> openSettings();
 
+  Future<void> macosAppUpdateStateChanged(NativeAppUpdateState state);
+
   static void setUp(
     BridgeFlutterApi? api, {
     BinaryMessenger? binaryMessenger,
@@ -1520,6 +1708,32 @@ abstract class BridgeFlutterApi {
         pigeonVar_channel.setMessageHandler((Object? message) async {
           try {
             await api.openSettings();
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.onexray.BridgeFlutterApi.macosAppUpdateStateChanged$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final NativeAppUpdateState arg_state =
+              args[0]! as NativeAppUpdateState;
+          try {
+            await api.macosAppUpdateStateChanged(arg_state);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

@@ -52,6 +52,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     private let lifecycle = XrayRuntimeLifecycle()
     private var startContinuation: (generation: UInt64, continuation: CheckedContinuation<Void, Error>)?
     private var pendingStartSignal = false
+    // Read and written on stateQueue. Bound to the start that created it.
+    private var pathMonitor: (generation: UInt64, monitor: PathChangeMonitor)?
     #if os(iOS)
     // Read and written on stateQueue. Only an admitted request can fail on stop.
     private var widgetTunnelAttempt: AppleWidgetControlAttempt?
@@ -75,14 +77,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             completionHandler(error)
             return
         }
-        #if os(iOS)
         let generation = Self.stateQueue.sync {
+            #if os(iOS)
             widgetTunnelAttempt = widgetAttempt
+            #endif
+            // A start that failed before Core ran leaves no stop to cancel its monitor.
+            pathMonitor?.monitor.cancel()
+            pathMonitor = nil
             return lifecycle.beginStart()
         }
+        #if os(iOS)
         AppleWidgetPublisher.publish(.connecting)
-        #else
-        let generation = lifecycle.beginStart()
         #endif
         let startedByApp = options != nil
         do {
@@ -150,7 +155,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         try await setTunnelNetworkSettings(settings)
         try lifecycle.check(generation)
         if let coreInvokeText = request.coreInvokeText {
-            try await startXray(coreInvokeText, generation: generation)
+            try await startXrayWithPathMonitor(coreInvokeText, generation: generation)
         }
         YGLog("startTunnel finished")
     }
@@ -220,7 +225,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         try lifecycle.check(generation)
 
         if let coreInvokeText = request.coreInvokeText {
-            try await startXray(coreInvokeText, generation: generation)
+            try await startXrayWithPathMonitor(coreInvokeText, generation: generation)
         }
     }
 
@@ -364,6 +369,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
                 continuation.resume(returning: token)
             }
             Self.stateQueue.async {
+                if let current = self.pathMonitor, !self.lifecycle.isCurrent(current.generation) {
+                    current.monitor.cancel()
+                    self.pathMonitor = nil
+                }
                 if self.lifecycle.isCurrent(token) { self.pendingStartSignal = false }
                 if let pending = self.startContinuation, !self.lifecycle.isCurrent(pending.generation) {
                     self.startContinuation = nil
@@ -387,6 +396,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         AppleWidgetPublisher.publish(.unknown)
         #endif
     }
+
+    #if os(macOS)
+    /// The monitor measures the sleep itself and resets Core's connections when
+    /// it was long enough to stall them.
+    override func wake() {
+        super.wake()
+        Self.stateQueue.async {
+            self.pathMonitor?.monitor.noteWake()
+        }
+    }
+    #endif
 
     override func handleAppMessage(_ messageData: Data) async -> Data? {
         if Constants.useSystemExtension {
@@ -503,6 +523,52 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         }
     }
 
+    /// The monitor starts before Core dials, so a switch during the start is not
+    /// taken as the baseline. Resets are armed once Core runs.
+    private func startXrayWithPathMonitor(_ coreInvokeText: String, generation: UInt64) async throws {
+        let monitor = PathChangeMonitor()
+        Self.stateQueue.sync {
+            guard lifecycle.isCurrent(generation) else { return }
+            pathMonitor?.monitor.cancel()
+            pathMonitor = (generation, monitor)
+            monitor.start()
+        }
+        do {
+            try await startXray(coreInvokeText, generation: generation)
+            // A stop or a newer start right after Core started skips arming.
+            try lifecycle.check(generation)
+            monitor.arm { [weak self] keepLocalAddrs in
+                self?.resetConnectionsAfterPathChange(keepLocalAddrs, generation: generation)
+            }
+        } catch {
+            // A failed start is not followed by stopTunnel.
+            Self.stateQueue.sync {
+                if pathMonitor?.monitor === monitor { pathMonitor = nil }
+            }
+            monitor.cancel()
+            throw error
+        }
+    }
+
+    /// Sockets on the previous interface get no error on iOS, and after a sleep the
+    /// peers stay silent on connections that are still open, so Core would keep
+    /// sending into them until its own timeouts. Closing them makes the transports dial
+    /// again on the current path. Core, its DNS cache and the tunnel's app flows
+    /// on other connections keep running. A failure leaves the behaviour without
+    /// the reset.
+    private func resetConnectionsAfterPathChange(_ keepLocalAddrs: [String]?, generation: UInt64) {
+        lifecycle.start(generation: generation, operation: {
+            let request = try ResetConnectionsInvokeRequest(keepLocalAddrs: keepLocalAddrs).toText()
+            // Called outside the log message so the reset never depends on logging.
+            // The response holds only the closed, kept and canceled counts, or an error.
+            let response = self.invokeXray(request)
+            YGLog("PacketTunnelProvider path reset \(response ?? "no response")")
+        }) { error in
+            guard let error, !(error is CancellationError) else { return }
+            YGLog("PacketTunnelProvider path reset \(error)")
+        }
+    }
+
     private func invokeXray(_ requestText: String) -> String? {
         requestText.withCString { p -> String? in
             let p0 = UnsafeMutablePointer(mutating: p)
@@ -522,6 +588,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         }
         var root = try JsonTool.decodeObject(from: Data(xrayJson.utf8))
         var env = try xrayRuntimeEnvWithTunFd(root["env"], fd: fd)
+        // Lets resetConnections close the connections left on a previous network
+        // or stalled by a sleep.
+        env["libxray.conntrack"] = "true"
         if Constants.useSystemExtension {
             guard let dat = datDir() else {
                 YGLog("PacketTunnelProvider TunnelError.noGroupContainer")

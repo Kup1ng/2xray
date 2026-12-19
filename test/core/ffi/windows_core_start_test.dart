@@ -20,7 +20,6 @@ void main() {
   test(
     'the packaged Core accepts the app arguments and opens the TUN',
     () async {
-      final uplink = (await NetworkInterface.list()).first.name;
       final directory = await Directory.systemTemp.createTemp('core_start');
       addTearDown(() => directory.delete(recursive: true));
       final config = p.join(directory.path, 'xray.json');
@@ -29,7 +28,7 @@ void main() {
         dns: ['8.8.8.8'],
         // Documentation range: the host keeps its own default route.
         autoSystemRoutingTable: ['198.51.100.0/24'],
-        autoOutboundsInterface: uplink,
+        autoOutboundsInterface: 'auto',
         autoSystemWfpBlockLeak: ['dns'],
       );
       await File(config).writeAsString(
@@ -48,7 +47,6 @@ void main() {
         desktopCoreRunArguments(
           setDns: false,
           dns: '8.8.8.8',
-          interfaceName: uplink,
           configPath: config,
           errorFile: errorFile.path,
         ),

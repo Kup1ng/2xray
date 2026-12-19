@@ -164,6 +164,20 @@ void main() {
           expect(find.text('http://127.0.0.1:10808'), findsOneWidget);
           expect(find.text('socks5://127.0.0.1:10808'), findsOneWidget);
           expect(find.byTooltip(l.desktopCopyProxyAddress), findsNWidgets(2));
+          final proxy = tester.getRect(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('connection-proxy-endpoints')),
+                  matching: find.byType(ShadCard),
+                )
+                .first,
+          );
+          final session = tester.getRect(
+            find.byKey(const ValueKey('connection-session')),
+          );
+          expect(proxy.left, closeTo(session.left, .01));
+          expect(proxy.width, closeTo(session.width, .01));
+          expect(session.top - proxy.bottom, closeTo(16, .01));
         }
         expect(tester.takeException(), isNull);
       }
@@ -935,25 +949,6 @@ void main() {
 
     expect(find.text(l.prototypeTemporarilyUnavailable), findsOneWidget);
     expect(find.text(l.prototypeVpnPermissionRequired), findsNothing);
-  });
-
-  testWidgets('missing desktop interface shows the interface prompt', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      app(
-        screen(
-          view: const ConnectionView(
-            phase: ConnectionPhase.disconnected,
-            issue: 'interfaceRequired',
-          ),
-        ),
-      ),
-    );
-    final l = AppLocalizations.of(tester.element(find.byType(ConnectView)))!;
-
-    expect(find.text(l.prototypeChooseInterfaceNotice), findsOneWidget);
-    expect(find.text(l.prototypeCheckNetwork), findsNothing);
   });
 
   testWidgets(

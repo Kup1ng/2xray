@@ -86,6 +86,50 @@ abstract class BridgeDesktopProxyApi {
   NativeVpnCommandResult readProxyStatus();
 }
 
+enum NativeAppUpdateStage {
+  idle,
+  checking,
+  downloading,
+  extracting,
+  readyToRestart,
+  installing,
+  upToDate,
+  failed,
+}
+
+class NativeAppUpdateState {
+  NativeAppUpdateState({
+    required this.stage,
+    this.version,
+    this.progress,
+    this.message,
+  });
+
+  final NativeAppUpdateStage stage;
+  final String? version;
+  final double? progress;
+  final String? message;
+}
+
+/// macOS SE native Sparkle updater; unavailable on Mac App Store builds.
+@HostApi()
+abstract class MacOSAppUpdateHostApi {
+  @asyncCallback
+  bool isSupported();
+
+  @asyncCallback
+  NativeAppUpdateState readState();
+
+  @asyncCallback
+  void startUpdate();
+
+  @asyncCallback
+  void installAndRelaunch();
+
+  @asyncCallback
+  void cancelPendingUpdate();
+}
+
 @HostApi()
 abstract class AppleWidgetHostApi {
   @asyncCallback
@@ -102,9 +146,6 @@ abstract class AppleWidgetHostApi {
 
   @asyncCallback
   NativeVpnCommandResult startPreparedVpn(String token, String requestJson);
-
-  @asyncCallback
-  int? connectedAtMilliseconds();
 
   @asyncCallback
   void setStartBlocked(bool blocked);
@@ -233,6 +274,8 @@ class NativeVpnCommandResult {
     this.permission,
     this.message,
     this.status,
+    this.sessionId,
+    this.connectedAtMilliseconds,
   });
 
   final NativeVpnCommandState state;
@@ -241,6 +284,10 @@ class NativeVpnCommandResult {
   final VpnStatus? status;
   final PlatformPermissionResult? permission;
   final String? message;
+  // Identifies this live backend run, including starts that reuse a saved request.
+  final String? sessionId;
+  // Epoch milliseconds when the native VPN entered connected state, if reported.
+  final int? connectedAtMilliseconds;
 }
 
 class AndroidAppInfo {
@@ -260,4 +307,7 @@ abstract class BridgeFlutterApi {
 
   @asyncCallback
   void openSettings();
+
+  @asyncCallback
+  void macosAppUpdateStateChanged(NativeAppUpdateState state);
 }

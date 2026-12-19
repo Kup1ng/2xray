@@ -40,6 +40,8 @@
 		EBB9CF7E2F93C6CE00466352 /* libresolv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = EBEAD8882B9578E000A8D27B /* libresolv.tbd */; };
 		EBD100022FE7000000000002 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD100012FE7000000000001 /* LaunchAtLogin.swift */; };
 		EBD200022FE8000000000002 /* DockIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD200012FE8000000000001 /* DockIcon.swift */; };
+		EBD800023011000000000002 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD800013011000000000001 /* AppUpdater.swift */; };
+		EBD800053011000000000005 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = EBD800043011000000000004 /* Sparkle */; };
 		EBE36B562F9684A700686880 /* LibXray.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = EBE36B502F9684A700686880 /* LibXray.xcframework */; };
 		EBE36B572F9684A700686880 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBE36B522F9684A700686880 /* Model.swift */; };
 		EBD300022FE9000000000002 /* DatFileTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD300012FE9000000000001 /* DatFileTransfer.swift */; };
@@ -54,6 +56,8 @@
 		EBE36B5E2F9684A700686880 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBE36B512F9684A700686880 /* Logger.swift */; };
 		EBE36B5F2F9684A700686880 /* LibXray.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = EBE36B502F9684A700686880 /* LibXray.xcframework */; };
 		EBE36B622F9684BD00686880 /* PacketTunnelProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBE36B602F9684BD00686880 /* PacketTunnelProvider.swift */; };
+		EBF100023010000000000002 /* PathChangePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF100013010000000000001 /* PathChangePolicy.swift */; };
+		EBF100043010000000000004 /* PathChangeMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF100033010000000000003 /* PathChangeMonitor.swift */; };
 		EBEAD8892B9578E700A8D27B /* libresolv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = EBEAD8882B9578E000A8D27B /* libresolv.tbd */; };
 		F07EEE1FBB1D40F09231B35F /* BackupApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA497F4599A4329A03CDD13 /* BackupApi.swift */; };
 		9B49031204F54B6DAF00B83F /* BackupFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83C922B290C4203ADD0079B /* BackupFileStore.swift */; };
@@ -162,6 +166,7 @@
 		EB9A10052FE6000000000005 /* IconBlue.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = IconBlue.icon; path = ../swift/App/AppIcon/IconBlue.icon; sourceTree = SOURCE_ROOT; };
 		EBD100012FE7000000000001 /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
 		EBD200012FE8000000000001 /* DockIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockIcon.swift; sourceTree = "<group>"; };
+		EBD800013011000000000001 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
 		EBE36B4E2F9684A700686880 /* BridgeHeader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BridgeHeader.h; sourceTree = "<group>"; };
 		EBE36B4F2F9684A700686880 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		EBE36B502F9684A700686880 /* LibXray.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = LibXray.xcframework; sourceTree = "<group>"; };
@@ -172,6 +177,8 @@
 		EBE36B532F9684A700686880 /* Tools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tools.swift; sourceTree = "<group>"; };
 		EBE36B542F9684A700686880 /* WireGuardKitC.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WireGuardKitC.h; sourceTree = "<group>"; };
 		EBE36B602F9684BD00686880 /* PacketTunnelProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketTunnelProvider.swift; sourceTree = "<group>"; };
+		EBF100013010000000000001 /* PathChangePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathChangePolicy.swift; sourceTree = "<group>"; };
+		EBF100033010000000000003 /* PathChangeMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathChangeMonitor.swift; sourceTree = "<group>"; };
 		EBEAD85A2B95749600A8D27B /* NetworkExtension.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NetworkExtension.framework; path = System/Library/Frameworks/NetworkExtension.framework; sourceTree = SDKROOT; };
 		EBEAD8882B9578E000A8D27B /* libresolv.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libresolv.tbd; path = usr/lib/libresolv.tbd; sourceTree = SDKROOT; };
 		2CA497F4599A4329A03CDD13 /* BackupApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupApi.swift; sourceTree = "<group>"; };
@@ -191,6 +198,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				EBD800053011000000000005 /* Sparkle in Frameworks */,
 				EBE36B562F9684A700686880 /* LibXray.xcframework in Frameworks */,
 				EBEAD8892B9578E700A8D27B /* libresolv.tbd in Frameworks */,
 			);
@@ -325,6 +333,7 @@
 			isa = PBXGroup;
 			children = (
 				EB68C6EA2F94D08D007C293A /* AppDelegate.swift */,
+				EBD800013011000000000001 /* AppUpdater.swift */,
 				EBD200012FE8000000000001 /* DockIcon.swift */,
 				EBD100012FE7000000000001 /* LaunchAtLogin.swift */,
 				EB68C6EB2F94D08D007C293A /* MainFlutterWindow.swift */,
@@ -366,6 +375,8 @@
 			isa = PBXGroup;
 			children = (
 				EBE36B602F9684BD00686880 /* PacketTunnelProvider.swift */,
+				EBF100033010000000000003 /* PathChangeMonitor.swift */,
+				EBF100013010000000000001 /* PathChangePolicy.swift */,
 			);
 			name = Tunnel;
 			path = ../swift/Tunnel;
@@ -409,6 +420,7 @@
 			name = Runner;
 			packageProductDependencies = (
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+				EBD800043011000000000004 /* Sparkle */,
 			);
 			productName = Runner;
 			productReference = 33CC10ED2044A3C60003C045 /* OneXraySE.app */;
@@ -491,6 +503,7 @@
 			mainGroup = 33CC10E42044A3C60003C045;
 			packageReferences = (
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
+				EBD800033011000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			productRefGroup = 33CC10EE2044A3C60003C045 /* Products */;
 			projectDirPath = "";
@@ -596,6 +609,7 @@
 				9B49031204F54B6DAF00B83F /* BackupFileStore.swift in Sources */,
 				F07EEE1FBB1D40F09231B35F /* BackupApi.swift in Sources */,
 				EBD200022FE8000000000002 /* DockIcon.swift in Sources */,
+				EBD800023011000000000002 /* AppUpdater.swift in Sources */,
 				EBD100022FE7000000000002 /* LaunchAtLogin.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
@@ -610,6 +624,8 @@
 				EBD700023006000000000002 /* RuntimeEnv.swift in Sources */,
 				EBE36B5C2F9684A700686880 /* Tools.swift in Sources */,
 				EBE36B622F9684BD00686880 /* PacketTunnelProvider.swift in Sources */,
+				EBF100043010000000000004 /* PathChangeMonitor.swift in Sources */,
+				EBF100023010000000000002 /* PathChangePolicy.swift in Sources */,
 				EBE36B5D2F9684A700686880 /* Constants.swift in Sources */,
 				EBE36B5E2F9684A700686880 /* Logger.swift in Sources */,
 				EB7E984F2F93C268002151DD /* main.swift in Sources */,
@@ -1278,10 +1294,26 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		EBD800033011000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+		EBD800043011000000000004 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EBD800033011000000000003 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

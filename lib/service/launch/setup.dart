@@ -11,7 +11,6 @@ import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/advanced/xray/geodata/service.dart';
 import 'package:onexray/service/launch/storage_preparation.dart';
 import 'package:onexray/service/connect/routing/custom/geodata_suggestions.dart';
-import 'package:onexray/service/advanced/tunnel/interface.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 enum SetupStep { welcome, configuration, complete }
@@ -22,7 +21,7 @@ class SetupFailure extends AppFailure {
     : super(
         component == 'privacy'
             ? FailureCategory.permission
-            : component == 'region' || component == 'interface'
+            : component == 'region'
             ? FailureCategory.input
             : FailureCategory.storage,
         component,
@@ -50,9 +49,6 @@ class SetupService {
   AppDatabase get _db => _database ?? AppDatabase();
   bool get supportsProxy =>
       platform == ConnectionPlatform.macos ||
-      platform == ConnectionPlatform.windows ||
-      platform == ConnectionPlatform.linux;
-  bool get requiresInterface =>
       platform == ConnectionPlatform.windows ||
       platform == ConnectionPlatform.linux;
 
@@ -102,38 +98,32 @@ class SetupService {
     await _db.connectionConfigDao.commit(configurationJson: value.encode());
   }
 
-  Future<void> finish({
-    required String interfaceName,
-    List<String>? regions,
-    CaptureMode? captureMode,
-  }) async {
+  Future<void> finish({List<String>? regions, CaptureMode? captureMode}) async {
     await prepareLocal();
     final previous = await configuration();
     final mode = supportsProxy
         ? captureMode ?? previous.policy.captureMode
         : CaptureMode.tun;
-    final needsInterface = requiresInterface && mode != CaptureMode.proxy;
-    if (needsInterface &&
-        !(await interfaces()).any((item) => item.name == interfaceName)) {
-      throw const SetupFailure('interface');
-    }
+    List<String>? normalizedRegions;
     if (regions != null) {
-      final available = await regionCodes();
-      if (regions.length > 1 || !regions.every(available.contains)) {
+      final available = (await regionCodes()).toSet();
+      normalizedRegions = <String>{
+        for (final code in regions) code.toUpperCase(),
+      }.toList();
+      if (!normalizedRegions.every(available.contains)) {
         throw const SetupFailure(
           'region',
-          cause: 'Select one region from the installed routing data.',
+          cause: 'Select regions from the installed routing data.',
         );
       }
     }
     final policy = previous.policy.toJson();
     if (supportsProxy) policy['captureMode'] = mode.name;
-    if (needsInterface) policy['xrayOutboundInterfaceName'] = interfaceName;
     final connection = previous.connection.toJson();
-    if (regions != null) {
+    if (normalizedRegions != null) {
       connection['smart'] = {
         ...previous.connection.smart.toJson(),
-        'directRegions': regions,
+        'directRegions': normalizedRegions,
       };
     }
     await _save(
@@ -180,10 +170,5 @@ class SetupService {
     } finally {
       client.close(force: true);
     }
-  }
-
-  Future<List<OutboundInterfaceOption>> interfaces() async {
-    if (!requiresInterface) return const [];
-    return queryXrayOutboundInterfaces();
   }
 }

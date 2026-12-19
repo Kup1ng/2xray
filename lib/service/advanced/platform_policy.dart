@@ -36,7 +36,11 @@ final class PlatformPolicy {
   factory PlatformPolicy.defaults() => PlatformPolicy.fromJson({});
 
   factory PlatformPolicy.fromJson(Map<String, dynamic> value) {
-    final policy = _readPolicyObject(_defaults, value);
+    // Older configurations include a device-local adapter name.
+    final policy = _readPolicyObject(
+      _defaults,
+      Map.of(value)..remove('xrayOutboundInterfaceName'),
+    );
     if (!CaptureMode.values.any((mode) => mode.name == policy['captureMode'])) {
       throw const FormatException('Invalid desktop capture mode');
     }
@@ -67,6 +71,10 @@ final class PlatformPolicy {
       if (!{'connect', 'disconnect'}.contains(apple[key])) {
         throw const FormatException('Invalid Apple network action');
       }
+    }
+    const wifiActions = {'connect', 'disconnect', 'ignore'};
+    if (!wifiActions.contains(apple['otherWifiAction'])) {
+      throw const FormatException('Invalid Apple Wi-Fi action');
     }
     for (final key in ['connectWifiSsids', 'disconnectWifiSsids']) {
       // SSIDs are exact names; trimming nonblank values would change the match.
@@ -130,8 +138,6 @@ final class PlatformPolicy {
   ServerDialingSettings get dialing => ServerDialingSettings.fromJson(
     toJson()['dialing'] as Map<String, dynamic>,
   );
-  String get xrayOutboundInterfaceName =>
-      toJson()['xrayOutboundInterfaceName'] as String;
   bool get logEnabled => toJson()['log']['enabled'] as bool;
   String get logLevel => toJson()['log']['level'] as String;
   bool get recordDns => toJson()['log']['recordDns'] as bool;
@@ -221,15 +227,6 @@ final class PlatformPolicy {
       'enableIPv6': policy['ipv6Enabled'],
     };
 
-    if (platform == ConnectionPlatform.windows ||
-        platform == ConnectionPlatform.linux) {
-      final interfaceName = policy['xrayOutboundInterfaceName'] as String;
-      if (interfaceName.trim().isEmpty || interfaceName.contains('\u0000')) {
-        throw const FormatException('Network interface is required');
-      }
-      tun['autoOutboundsInterface'] = interfaceName;
-    }
-
     if (platform == ConnectionPlatform.windows &&
         (windowsMode ?? windowsBuildMode) == WindowsMode.msix) {
       _windowsPolicy();
@@ -259,11 +256,20 @@ final class PlatformPolicy {
       if (alwaysOn) {
         rules.add({'mode': 'connect', 'interfaceType': 'any'});
       } else if (onDemand) {
+        final otherWifi = apple['otherWifiAction'];
         for (final action in ['disconnect', 'connect']) {
+          // A starting tunnel is briefly evaluated as Wi-Fi without an SSID.
+          // A named connect rule would then lose to the disconnect rule below
+          // and stop the tunnel, so the saved list stays out of the rules.
+          if (action == 'connect' && otherWifi == 'disconnect') continue;
           final ssids = (apple['${action}WifiSsids'] as List).cast<String>();
           if (ssids.isNotEmpty) {
             rules.add({'mode': action, 'interfaceType': 'wifi', 'ssid': ssids});
           }
+        }
+        // Named networks match first; a rule without SSIDs covers the rest.
+        if (otherWifi != 'ignore') {
+          rules.add({'mode': otherWifi, 'interfaceType': 'wifi'});
         }
         final network = platform == ConnectionPlatform.ios
             ? 'cellular'
@@ -327,7 +333,6 @@ const _defaults = <String, dynamic>{
   'dnsIpv4Address': '8.8.8.8',
   'dnsIpv6Address': '2001:4860:4860::8888',
   'dnsServerName': 'dns.google',
-  'xrayOutboundInterfaceName': '',
   'lanProxy': {
     'enabled': false,
     'port': 11024,
@@ -354,6 +359,7 @@ const _defaults = <String, dynamic>{
     'onDemandEnabled': false,
     'connectWifiSsids': <String>[],
     'disconnectWifiSsids': <String>[],
+    'otherWifiAction': 'ignore',
     'cellularAction': 'connect',
     'ethernetAction': 'connect',
   },

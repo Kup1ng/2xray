@@ -206,7 +206,7 @@ void main() {
     () {
       final policy = PlatformPolicy.defaults();
       expect(policy.ipv6Enabled, true);
-      expect(policy.xrayOutboundInterfaceName, '');
+      expect(policy.toJson(), isNot(contains('xrayOutboundInterfaceName')));
       expect(policy.logEnabled, false);
       expect(policy.logLevel, 'warning');
       expect(policy.recordDns, true);
@@ -219,6 +219,7 @@ void main() {
       final apple = policy.toJson()['apple'];
       expect(apple['connectWifiSsids'], isEmpty);
       expect(apple['disconnectWifiSsids'], isEmpty);
+      expect(apple['otherWifiAction'], 'ignore');
       expect(apple['cellularAction'], 'connect');
       expect(apple['ethernetAction'], 'connect');
       expect(apple['excludedCidrs'], isEmpty);
@@ -399,6 +400,62 @@ void main() {
     },
   );
 
+  test('Apple other Wi-Fi action applies after named networks', () {
+    for (final action in ['connect', 'disconnect']) {
+      final policy = PlatformPolicy.fromJson({
+        'apple': {
+          'onDemandEnabled': true,
+          'disconnectWifiSsids': ['Office'],
+          'otherWifiAction': action,
+        },
+      });
+      final rules = policy.toTun(ConnectionPlatform.macos).onDemandRules!;
+      expect(rules.map((rule) => rule.toJson()).toList(), [
+        {
+          'mode': 'disconnect',
+          'interfaceType': 'wifi',
+          'ssid': ['Office'],
+        },
+        {'mode': action, 'interfaceType': 'wifi'},
+        {'mode': 'connect', 'interfaceType': 'ethernet'},
+        {'mode': 'ignore', 'interfaceType': 'any'},
+      ]);
+    }
+    expect(
+      () => PlatformPolicy.fromJson({
+        'apple': {'otherWifiAction': 'keep'},
+      }),
+      throwsFormatException,
+    );
+  });
+
+  test('Apple named connect list is kept but not compiled with disconnect', () {
+    final policy = PlatformPolicy.fromJson({
+      'apple': {
+        'onDemandEnabled': true,
+        'connectWifiSsids': ['Home'],
+        'disconnectWifiSsids': ['Office'],
+        'otherWifiAction': 'disconnect',
+      },
+    });
+    for (final platform in [ConnectionPlatform.ios, ConnectionPlatform.macos]) {
+      final rules = policy.toTun(platform).onDemandRules!;
+      expect(rules.map((rule) => rule.toJson()).take(2).toList(), [
+        {
+          'mode': 'disconnect',
+          'interfaceType': 'wifi',
+          'ssid': ['Office'],
+        },
+        {'mode': 'disconnect', 'interfaceType': 'wifi'},
+      ]);
+      expect(
+        rules.where((rule) => rule.ssid?.contains('Home') ?? false),
+        isEmpty,
+      );
+    }
+    expect(policy.toJson()['apple']['connectWifiSsids'], ['Home']);
+  });
+
   test('Apple master switches hide runtime rules but retain stored drafts', () {
     final value = PlatformPolicy.defaults().toJson();
     value['apple'].addAll({
@@ -565,58 +622,44 @@ void main() {
     },
   );
 
-  test(
-    'desktop interface selection and Windows policy are explicit and isolated',
-    () {
-      final defaults = PlatformPolicy.defaults();
-      for (final platform in [
+  test('desktop tunnels ignore legacy adapter preferences and preserve Windows policy', () {
+    final defaults = PlatformPolicy.defaults();
+    for (final platform in [
+      ConnectionPlatform.windows,
+      ConnectionPlatform.linux,
+    ]) {
+      expect(
+        defaults.toTun(platform).toJson(),
+        isNot(contains('autoOutboundsInterface')),
+      );
+    }
+    final policy = PlatformPolicy.fromJson({
+      'xrayOutboundInterfaceName': 'Ethernet 2',
+      'windows': {
+        'alwaysOn': true,
+        'allowLocalNetwork': false,
+        'excludedCidrs': ['192.0.2.0/24', '2001:db8::/64'],
+      },
+    });
+    expect(policy.toJson(), isNot(contains('xrayOutboundInterfaceName')));
+    expect(policy.toTun(ConnectionPlatform.windows).onDemandEnabled, isNull);
+    expect(policy.toWindowsPolicy().toJson(), policy.toJson()['windows']);
+    final ipv4 = policy.toJson()..['ipv6Enabled'] = false;
+    final ipv4Policy = PlatformPolicy.fromJson(ipv4);
+    expect(() => ipv4Policy.toWindowsPolicy(), throwsFormatException);
+    expect(
+      () => ipv4Policy.toTun(
         ConnectionPlatform.windows,
-        ConnectionPlatform.linux,
-      ]) {
-        expect(() => defaults.toTun(platform), throwsFormatException);
-      }
-      final policy = PlatformPolicy.fromJson({
-        'xrayOutboundInterfaceName': 'Ethernet 2',
-        'windows': {
-          'alwaysOn': true,
-          'allowLocalNetwork': false,
-          'excludedCidrs': ['192.0.2.0/24', '2001:db8::/64'],
-        },
-      });
-      expect(
-        policy.toTun(ConnectionPlatform.windows).autoOutboundsInterface,
-        'Ethernet 2',
-      );
-      expect(
-        policy.toTun(ConnectionPlatform.linux).autoOutboundsInterface,
-        'Ethernet 2',
-      );
-      for (final platform in [
-        ConnectionPlatform.ios,
-        ConnectionPlatform.macos,
-        ConnectionPlatform.android,
-      ]) {
-        expect(policy.toTun(platform).autoOutboundsInterface, isNull);
-      }
-      expect(policy.toTun(ConnectionPlatform.windows).onDemandEnabled, isNull);
-      expect(policy.toWindowsPolicy().toJson(), policy.toJson()['windows']);
-      final ipv4 = policy.toJson()..['ipv6Enabled'] = false;
-      final ipv4Policy = PlatformPolicy.fromJson(ipv4);
-      expect(() => ipv4Policy.toWindowsPolicy(), throwsFormatException);
-      expect(
-        () => ipv4Policy.toTun(
-          ConnectionPlatform.windows,
-          windowsMode: WindowsMode.msix,
-        ),
-        throwsFormatException,
-      );
-      expect(() => ipv4Policy.toTun(ConnectionPlatform.ios), returnsNormally);
-      expect(ipv4Policy.toJson()['windows']['excludedCidrs'], [
-        '192.0.2.0/24',
-        '2001:db8::/64',
-      ]);
-    },
-  );
+        windowsMode: WindowsMode.msix,
+      ),
+      throwsFormatException,
+    );
+    expect(() => ipv4Policy.toTun(ConnectionPlatform.ios), returnsNormally);
+    expect(ipv4Policy.toJson()['windows']['excludedCidrs'], [
+      '192.0.2.0/24',
+      '2001:db8::/64',
+    ]);
+  });
 
   test(
     'Windows CIDRs reject broad, duplicate, host-bit and DNS exclusions',

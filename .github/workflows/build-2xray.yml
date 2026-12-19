@@ -117,7 +117,7 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}
       ONEXRAY_WINDOWS_ARCH: x64
       INNO_SETUP_MAJOR: "7"
-      INNO_SETUP_MINOR: "0"
+      INNO_SETUP_MINOR: "1"
     defaults:
       run:
         shell: bash
@@ -130,9 +130,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: XTLS/libXray
-          # Pinned: later revisions drop the Core's -interface option, which
-          # this app version still passes. Move it together with the app code.
-          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          # Pinned to the revision OneXray 26.12.3 was released with. Core
+          # arguments change between revisions; move it with the app code.
+          ref: 69def19be2028c4f7f2b638dc46c359808bae525
           path: libXray
 
       - uses: actions/setup-go@v7
@@ -146,7 +146,7 @@ jobs:
           python-version: "3.x"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: "0.x"
           enable-cache: false
@@ -154,8 +154,13 @@ jobs:
       - name: Setup Flutter
         uses: ./OneXray/.github/actions/setup-flutter
 
-      - name: Install Fastforge
-        run: dart pub global activate fastforge
+      - name: Install native Fastforge
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-fastforge.ps1'
+          Invoke-WebRequest https://fastforge.dev/install.ps1 -OutFile $installer
+          & $installer
+          "$env:LOCALAPPDATA\fastforge\bin" >> $env:GITHUB_PATH
 
       - name: Resolve stable Inno Setup release
         id: inno
