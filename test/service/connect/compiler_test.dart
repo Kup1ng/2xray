@@ -69,6 +69,41 @@ ResolvedServer node(int id, {String? address}) => ResolvedServer(
 );
 
 void main() {
+  test('a split tunnel resolves direct names away from port 53', () {
+    List<String?> direct({required bool split, String? chosen}) {
+      var smart = SmartRoutingSettings(defaultDirect: true, splitTunnel: split);
+      if (chosen != null) {
+        smart = SmartRoutingSettings(
+          defaultDirect: true,
+          splitTunnel: split,
+          directDnsAddress: chosen,
+        );
+      }
+      final config = ConnectionCompiler.compile(
+        settings: ConnectionSettings(
+          trafficMode: TrafficMode.smart,
+          smart: smart,
+        ),
+        entries: [node(1)],
+        regions: catalog,
+        options: options(platform: ConnectionPlatform.windows),
+      ).config;
+      return [
+        for (final server in (config['dns']['servers'] as List).cast<Map>())
+          if (server['tag'] == 'app-dns-direct' && server['domains'] == null)
+            server['address'] as String?,
+      ];
+    }
+
+    expect(direct(split: true), [
+      'tcp://94.140.14.140:5353',
+      'tcp://149.112.112.112:9953',
+      'tcp://8.8.8.8',
+    ]);
+    expect(direct(split: false), ['tcp://8.8.8.8']);
+    expect(direct(split: true, chosen: 'tcp://1.1.1.1'), ['tcp://1.1.1.1']);
+  });
+
   test(
     'APNs preset prioritizes TUN traffic and proxy DNS in ordinary routes',
     () {

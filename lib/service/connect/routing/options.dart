@@ -73,6 +73,17 @@ final class RoutingDnsSettings {
   static const directTag = 'app-dns-direct';
   static const defaultResolvers = [RoutingDnsResolver(address: defaultAddress)];
 
+  /// Direct resolvers of a split tunnel that still uses the default address.
+  ///
+  /// Game accelerators such as PacketRaft take every packet to port 53 off the
+  /// physical adapter, the Core's included, so these answer on other ports.
+  /// The ordinary address stays last for networks that block them.
+  static const splitTunnelResolvers = [
+    RoutingDnsResolver(address: 'tcp://94.140.14.140:5353'),
+    RoutingDnsResolver(address: 'tcp://149.112.112.112:9953'),
+    RoutingDnsResolver(address: defaultAddress),
+  ];
+
   final List<RoutingDnsResolver> _proxyResolvers;
   final List<RoutingDnsResolver> _directResolvers;
   final bool disableCache;
@@ -202,6 +213,15 @@ final class RoutingDnsSettings {
       if (fakeDns) XrayDnsServer(address: FakeDns.address, tag: FakeDns.tag),
     ],
   );
+
+  /// Addresses the user chose are kept.
+  RoutingDnsSettings forSplitTunnel() {
+    final resolvers = effectiveDirectResolvers;
+    return resolvers.length == 1 &&
+            resolvers.single.address.trim() == defaultAddress
+        ? copyWith(directResolvers: splitTunnelResolvers)
+        : this;
+  }
 
   RoutingDnsSettings withDirectAddress(String value) => copyWith(
     directResolvers: [
