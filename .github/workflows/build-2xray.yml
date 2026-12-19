@@ -205,8 +205,20 @@ jobs:
             output/2xray-portable-windows-x64.zip
           if-no-files-found: error
 
+  install:
+    needs: windows
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: 2xray-windows-x64
+          path: package
+
       - name: Install beside the original OneXray
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: build_scripts/verify_windows_identity.ps1 -Setup ../output/2xray-setup-windows-x64.exe
+        run: ./build_scripts/verify_windows_identity.ps1 -Setup package/2xray-setup-windows-x64.exe

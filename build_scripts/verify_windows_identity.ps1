@@ -52,10 +52,9 @@ Assert-That (Test-Path "$twoDir\2xrayCore.exe") '2xray ships its own Core name'
 Assert-That (-not (Get-ChildItem $twoDir -Filter 'OneXray*')) 'no OneXray file name is left'
 Assert-That (@(Get-Installed '2xray').Count -eq 1) '2xray has one uninstall entry'
 Assert-That (-not (Test-Path 'HKCU:\Software\Classes\onexray')) '2xray leaves onexray:// links alone'
-# Without arguments the Core prints its usage and exits; a missing DLL or a
-# broken binary ends in a negative NTSTATUS code instead.
-& "$twoDir\2xrayCore.exe" 2>&1 | Select-Object -First 1 | Write-Host
-Assert-That ($LASTEXITCODE -ge 0 -and $LASTEXITCODE -le 255) 'the renamed Core starts'
+# Without arguments the Core only prints its usage; a broken binary prints nothing.
+$usage = & "$twoDir\2xrayCore.exe" 2>&1 | Out-String
+Assert-That ($usage -match 'run command') 'the renamed Core starts'
 $before = Get-TreeHash $twoDir
 
 gh release download --repo YuanDevTeam/OneXray --pattern 'OneXray-windows-amd64.exe' --dir $work --clobber
