@@ -18,14 +18,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  analyze:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  checks:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
       - name: Setup Flutter
         uses: ./.github/actions/setup-flutter
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang pkg-config libgtk-3-dev libx11-dev libxi-dev
 
       - name: Install dependencies
         run: flutter pub get
@@ -35,8 +40,41 @@ jobs:
           mkdir -p assets/dat
           touch assets/dat/{geoip.dat,geoip.json,geosite.dat,geosite.json,timestamp.txt}
 
-      - name: Analyze (errors only)
-        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+      - name: Generate sources
+        run: |
+          flutter gen-l10n
+          dart run tool/generate_pigeon.dart
+          dart run build_runner build
+          dart run tool/ffigen.dart
+          git checkout -- .
+
+      - name: Format into a patch
+        run: |
+          find lib test tool -name '*.dart' \
+            ! -name '*.g.dart' \
+            ! -path 'lib/gen/*' \
+            ! -path 'lib/l10n/*' \
+            ! -path 'lib/core/ffi/generated_bindings.dart' \
+            -print0 | xargs -0 dart format > /dev/null
+          git diff > format.patch
+          wc -l format.patch
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: format-patch
+          path: format.patch
+
+      - name: Verify layer dependencies
+        if: ${{ !cancelled() }}
+        run: dart run tool/check_layer_dependencies.dart
+
+      - name: Analyze
+        if: ${{ !cancelled() }}
+        run: flutter analyze
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: flutter test --reporter=failures-only
 
   windows:
     runs-on: windows-2025-vs2026
@@ -123,11 +161,22 @@ jobs:
       - name: Build
         run: uv run --project build_scripts python build_scripts/main.py OneXray windows --windows-mode exe
 
+      - name: Name the packages
+        run: |
+          mv ../output/OneXray-windows-amd64.exe ../output/2xray-setup-windows-x64.exe
+          mv ../output/OneXray-windows-amd64.zip ../output/2xray-portable-windows-x64.zip
+
       - name: Upload EXE and ZIP
         uses: actions/upload-artifact@v7
         with:
           name: 2xray-windows-x64
           path: |
-            output/OneXray-windows-amd64.exe
-            output/OneXray-windows-amd64.zip
+            output/2xray-setup-windows-x64.exe
+            output/2xray-portable-windows-x64.zip
           if-no-files-found: error
+
+      - name: Install beside the original OneXray
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: build_scripts/verify_windows_identity.ps1 -Setup ../output/2xray-setup-windows-x64.exe
