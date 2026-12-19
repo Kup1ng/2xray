@@ -104,7 +104,10 @@ jobs:
           dart run tool/ffigen.dart
 
       - name: Test
-        run: flutter test --reporter=failures-only --total-shards=4 --shard-index=${{ matrix.shard }}
+        # Split by file: some tests rely on earlier tests of the same file.
+        run: |
+          git ls-files 'test/*_test.dart' | awk 'NR % 4 == ${{ matrix.shard }}' |
+            xargs flutter test --reporter=failures-only
 
   windows:
     runs-on: windows-2025-vs2026

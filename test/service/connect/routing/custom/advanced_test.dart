@@ -575,10 +575,8 @@ void main() {
           name: 'Third',
         ).state,
       );
-      await expectLater(
-        service.save(RoutingProfileState(name: 'Fourth')),
-        throwsA(anything),
-      );
+      await service.save(RoutingProfileState(name: 'Fourth'));
+      expect(await db.routingProfileDao.allRows, hasLength(4));
     },
   );
 
