@@ -248,6 +248,8 @@ class AppUpdateService {
       "https://apps.apple.com/us/app/onexray/id6745748773";
   static const _googlePlayUrl =
       "https://play.google.com/store/apps/details?id=net.yuandev.onexray";
+  static const _microsoftStoreUrl =
+      "https://apps.microsoft.com/detail/9NJ0MVHW215D";
   static const _automaticCheckInterval = Duration(days: 1);
 
   void dispose() {
