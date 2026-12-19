@@ -10,9 +10,7 @@ import 'package:onexray/service/servers/import.dart';
 import '../../../support/fake_geodata_import.dart';
 import '../../../support/xdrive_template_fixture.dart';
 
-import 'package:onexray/service/connect/routing/custom/service.dart';
 import 'package:onexray/service/connect/routing/custom/configuration.dart';
-import 'package:onexray/service/connect/routing/custom/document.dart';
 import 'package:onexray/service/shared/share/app_link_generator.dart';
 import 'package:onexray/service/shared/share/app_link_model.dart';
 import 'package:onexray/service/shared/share/app_link_parser.dart';
