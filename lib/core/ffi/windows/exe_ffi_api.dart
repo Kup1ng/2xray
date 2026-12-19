@@ -5,6 +5,7 @@ import 'package:onexray/core/ffi/core_process_monitor.dart';
 import 'package:onexray/core/ffi/windows/core_process.dart';
 import 'package:onexray/core/ffi/windows/ffi_api.dart';
 import 'package:onexray/core/ffi/windows/model.dart';
+import 'package:onexray/core/ffi/windows/split_tunnel.dart';
 import 'package:onexray/core/pigeon/flutter_api.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/core/pigeon/model.dart';
@@ -114,7 +115,16 @@ class WindowsExeFfiApi extends WindowsFfiApi {
       );
       await clearRuntimeLogs();
       launchAttempted = true;
-      final pid = await _process.start(_corePath, arguments);
+      final splitTunnel = WindowsSplitTunnel.fromConfig(
+        await File(config).readAsString(),
+      );
+      final pid = splitTunnel == null
+          ? await _process.start(_corePath, arguments)
+          : await _process.startSplitTunnel(
+              p.join(p.dirname(_corePath), '2xray.exe'),
+              splitTunnel,
+              arguments,
+            );
       await Future<void>.delayed(const Duration(seconds: 1));
       if (!(await _monitor.readPids()).contains(pid)) {
         throw StateError(

@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:onexray/core/ffi/desktop_core_exit.dart';
+import 'package:onexray/core/ffi/windows/split_tunnel.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
@@ -43,6 +44,31 @@ class WindowsCoreProcess {
       if (!closed) SetEvent(cancelEvent);
     });
   }
+
+  /// Starts the Core through the App's elevated split tunnel guard, which keeps
+  /// the tunnel adapter behind the physical one and the tunnel DNS first.
+  Future<int> startSplitTunnel(
+    String guard,
+    WindowsSplitTunnel tunnel,
+    List<String> arguments,
+  ) => Isolate.run(() {
+    final handle = _launchElevated(guard, tunnel.guardArguments(arguments));
+    try {
+      final waiting = Stopwatch()..start();
+      while (waiting.elapsed < const Duration(seconds: 10)) {
+        final pids = _namedPids(_name);
+        if (pids.isNotEmpty) return pids.first;
+        if (!_running(handle)) break;
+        sleep(const Duration(milliseconds: 50));
+      }
+      throw StateError('Windows Core exited during start');
+    } catch (_) {
+      _stopNamed(_name);
+      rethrow;
+    } finally {
+      CloseHandle(handle);
+    }
+  });
 
   Future<int> start(String executable, List<String> arguments) =>
       Isolate.run(() {

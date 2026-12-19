@@ -13,6 +13,7 @@ import 'package:onexray/core/ffi/windows/ffi_api.dart';
 import 'package:onexray/core/ffi/windows/mode.dart';
 import 'package:onexray/core/ffi/windows/msix_ffi_api.dart';
 import 'package:onexray/core/ffi/windows/native_api.dart';
+import 'package:onexray/core/ffi/windows/split_tunnel.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/core/pigeon/model.dart';
 import 'package:onexray/core/model/tun_json.dart';
@@ -285,6 +286,48 @@ void main() {
     },
   );
 
+  for (final (name, routes, guarded) in [
+    ('a split tunnel', ['198.19.0.0/16', '8.8.8.8/32'], true),
+    ('a full tunnel', ['0.0.0.0/0', '::/0'], false),
+  ]) {
+    test('EXE ${guarded ? 'guards' : 'does not guard'} $name', () async {
+      final config = jsonEncode({
+        'inbounds': [
+          {
+            'protocol': 'tun',
+            'settings': {
+              'name': '2xrayTun',
+              'dns': ['8.8.8.8', '2001:4860:4860::8888'],
+              'autoSystemRoutingTable': routes,
+              'autoSystemWfpBlockLeak': ['dns'],
+            },
+          },
+        ],
+      });
+      final api = create(
+        readRequest: () async => StartVpnRequest(
+          TunJson.fromJson({'tunDnsIPv4': '8.8.8.8'}),
+          '18187',
+          '18186',
+          jsonEncode(
+            LibXrayInvokeRequest(
+              method: LibXrayMethod.runXray,
+              payload: RunXrayRequest(config).toJson(),
+            ).toJson(),
+          ),
+        ),
+      );
+      final result = await api.startVpn();
+      expect(result.status, VpnStatus.connected);
+      expect(
+        process.guard,
+        guarded ? p.join(directory.path, '2xray.exe') : isNull,
+      );
+      expect(process.splitTunnel?.adapter, guarded ? '2xrayTun' : isNull);
+      expect(process.splitTunnel?.dnsServer, guarded ? '8.8.8.8' : isNull);
+    });
+  }
+
   test('EXE returns the actual Core startup diagnostic', () async {
     final api = create();
     final starting = api.startVpn();
@@ -550,6 +593,8 @@ class _Process extends WindowsCoreProcess {
   int? stopBeforeFailure;
   int stops = 0;
   List<String>? arguments;
+  String? guard;
+  WindowsSplitTunnel? splitTunnel;
   final launched = Completer<void>();
   final exits = <int, Completer<bool>>{};
   Completer<bool> get exited => exits.putIfAbsent(42, Completer<bool>.new);
@@ -590,6 +635,17 @@ class _Process extends WindowsCoreProcess {
     return DesktopCoreExitWatch(completion.future, () {
       if (!completion.isCompleted) completion.complete(false);
     });
+  }
+
+  @override
+  Future<int> startSplitTunnel(
+    String guard,
+    WindowsSplitTunnel tunnel,
+    List<String> arguments,
+  ) {
+    this.guard = guard;
+    splitTunnel = tunnel;
+    return start(guard, arguments);
   }
 
   @override
