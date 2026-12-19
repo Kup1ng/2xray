@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/db/dao/core_config.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/service/shared/db/config_writer.dart';
 
@@ -43,7 +44,10 @@ void main() {
   );
 
   test('asset writer rolls back an entire mixed batch when the Raw limit is reached', () async {
-    await database.coreConfigDao.insertRows([_config('raw'), _config('raw')]);
+    const stored = CoreConfigDao.maxRawConfigs - 1;
+    await database.coreConfigDao.insertRows(
+      List.generate(stored, (_) => _config('raw')),
+    );
     await expectLater(
       ConfigWriter.writeRowsInTransaction(database, [
         _config('raw'),
@@ -52,7 +56,7 @@ void main() {
       ], null),
       throwsStateError,
     );
-    expect(await database.coreConfigDao.allRawRowsWithData, hasLength(2));
+    expect(await database.coreConfigDao.allRawRowsWithData, hasLength(stored));
     expect(
       await database.coreConfigDao.allOutboundRowsWithDataBySubId(0),
       isEmpty,
