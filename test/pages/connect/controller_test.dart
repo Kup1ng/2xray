@@ -607,7 +607,7 @@ void main() {
         controller.selectionDetail(l),
         '${l.connectionCandidates(0)} · ${l.connectionRequiredEntries(3)}',
       );
-      expect(controller.homeMethodTitle(l), 'Smart Routing (recommended)');
+      expect(controller.homeMethodTitle(l), 'Smart Routing · All');
       expect(controller.selectionHealth(l), isNull);
       coordinator.state.value = ConnectionView(
         phase: ConnectionPhase.connected,

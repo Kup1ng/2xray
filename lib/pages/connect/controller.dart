@@ -340,8 +340,16 @@ class ConnectController extends PageCubit<ConnectPageState> with ServerLabels {
       : providerConfiguration
       ? l10n.providerConfigurationTitle
       : configuration.connection.trafficMode == TrafficMode.smart
-      ? l10n.prototypeSmartRoutingRecommended
+      ? '${l10n.prototypeSmartRouting} · $_smartModeLabel'
       : methodTitle(l10n);
+
+  /// 2xray: the default route decides whether games and PacketRaft see the VPN,
+  /// so Home always names it.
+  String get _smartModeLabel {
+    final smart = configuration.connection.smart;
+    if (!smart.defaultDirect) return 'All';
+    return smart.splitTunnel ? 'None · Split tunnel' : 'None';
+  }
 
   int _ruleCount(RoutingConfiguration profile) => profile.ruleCount;
 
