@@ -240,9 +240,7 @@ void validateBackupAssets(BackupDocument document) {
     }
   }
   if (document.routingProfiles.length > RoutingProfileDao.maxProfiles) {
-    throw const FormatException(
-      'At most three custom routing profiles are allowed',
-    );
+    throw const FormatException('Too many custom routing profiles');
   }
   final names = <String>{};
   for (final row in document.routingProfiles) {

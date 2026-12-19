@@ -1,3 +1,4 @@
+import 'package:onexray/core/db/dao/routing_profile.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:collection/collection.dart';
 import 'package:onexray/core/errors/failure.dart';
@@ -117,7 +118,7 @@ class CustomRoutingService {
     if (original != null && previous != original) {
       throw const CustomRoutingEditorException('changed');
     }
-    if (state.id == null && rows.length >= 1000) {
+    if (state.id == null && rows.length >= RoutingProfileDao.maxProfiles) {
       throw const CustomRoutingEditorException('limit');
     }
     if (state.id != null) {

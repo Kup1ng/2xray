@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/db/dao/routing_profile.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/model/geo_data_type.dart';
 import 'package:onexray/service/servers/import.dart';
@@ -417,11 +418,18 @@ void main() {
     expect(await db.routingProfileDao.allRows, isEmpty);
     final result = await service.commit(first);
     expect(result.customCount, 1);
-    await CustomRoutingService(db)
-        .save(RoutingProfileDocument.parse(template('Two')).state);
-    await CustomRoutingService(db)
-        .save(RoutingProfileDocument.parse(template('Three')).state);
-    final next = await service.preview(template('Fourth', assets: true));
+    const limit = RoutingProfileDao.maxProfiles;
+    final stored = (await db.routingProfileDao.allRows).single;
+    await db.batch(
+      (batch) => batch.insertAll(db.routingProfile, [
+        for (var index = 1; index < limit; index++)
+          RoutingProfileCompanion.insert(
+            name: 'Filler $index',
+            data: stored.data,
+          ),
+      ]),
+    );
+    final next = await service.preview(template('Overflow', assets: true));
     expect(await db.geoDataDao.allRows, isEmpty);
     await expectLater(
       service.commit(next),
@@ -435,7 +443,7 @@ void main() {
     );
     expect(lifecycle, ['publish', 'commit', 'rollback']);
     expect(await db.geoDataDao.allRows, isEmpty);
-    expect(await db.routingProfileDao.allRows, hasLength(3));
+    expect(await db.routingProfileDao.allRows, hasLength(limit));
     await next.dispose();
   });
 

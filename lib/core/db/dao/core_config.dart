@@ -142,7 +142,8 @@ class CoreConfigDao extends DatabaseAccessor<AppDatabase>
     return entries.length;
   }
 
-  static const maxRawConfigs = 3;
+  /// 2xray: a sanity bound only, far above real use.
+  static const maxRawConfigs = 1000;
 
   Future<int> insertAssetRow(CoreConfigCompanion entry) =>
       attachedDatabase.transaction(() async {
@@ -217,7 +218,7 @@ class CoreConfigDao extends DatabaseAccessor<AppDatabase>
               ..where(coreConfig.type.equals(CoreConfigType.raw.name)))
             .getSingle();
     if (row.read(count)! + addedRaw > maxRawConfigs) {
-      throw StateError('At most three new Raw configurations are allowed');
+      throw StateError('Too many Raw configurations');
     }
   }
 

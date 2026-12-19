@@ -872,7 +872,7 @@
   "@prototypeRawAdditionalSettingsNotice": {
     "description": "Raw JSON editor guidance: user tunIn fields are preserved except for platform-managed settings."
   },
-  "prototypeRawJsonLimit": "You can save up to 3 Raw JSON configurations",
+  "prototypeRawJsonLimit": "You can save up to 1000 Raw JSON configurations",
   "@prototypeRawJsonLimit": {
     "description": "Approved prototype copy: You can save up to 3 Raw JSON configurations"
   },
@@ -1232,7 +1232,7 @@
   "@prototypeNewCustomRoute": {
     "description": "Approved prototype copy: New custom route"
   },
-  "prototypeCustomRouteLimit": "You can save up to 3 custom routes",
+  "prototypeCustomRouteLimit": "You can save up to 1000 custom routes",
   "@prototypeCustomRouteLimit": {
     "description": "Approved prototype copy: You can save up to 3 custom routes"
   },

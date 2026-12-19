@@ -229,7 +229,7 @@ void main() {
     },
   );
 
-  test('new templates save without servers or activation; names and three-item cap are enforced', () async {
+  test('new templates save without servers or activation; names stay unique beyond three', () async {
     final coordinator = await _initialize(
       ConnectionCoordinator(
         database: db,
@@ -276,26 +276,13 @@ void main() {
         ),
       ),
     );
-    for (final name in ['Two', 'Three']) {
+    for (final name in ['Two', 'Three', 'Four']) {
       await service.save(
         CustomRoutingEditorDraft(state: _state(name)),
         confirmReconnect: () async => false,
       );
     }
-    await expectLater(
-      service.save(
-        CustomRoutingEditorDraft(state: _state('Four')),
-        confirmReconnect: () async => false,
-      ),
-      throwsA(
-        isA<CustomRoutingEditorException>().having(
-          (e) => e.reason,
-          'reason',
-          'limit',
-        ),
-      ),
-    );
-    expect(await service.rows, hasLength(3));
+    expect(await service.rows, hasLength(4));
   });
 
   test(

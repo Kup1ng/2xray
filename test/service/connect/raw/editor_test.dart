@@ -148,14 +148,11 @@ void main() {
     await db.coreConfigDao.insertAssetRow(
       XrayRawDb.configCompanion('three', _text),
     );
-    await expectLater(
-      service.save(
-        const RawEditorDraft(name: 'four', text: _text),
-        confirmReconnect: () async => false,
-      ),
-      throwsA(isA<RawEditorException>()),
+    await service.save(
+      const RawEditorDraft(name: 'four', text: _text),
+      confirmReconnect: () async => false,
     );
-    expect(await db.coreConfigDao.allRawRowsWithData, hasLength(3));
+    expect(await db.coreConfigDao.allRawRowsWithData, hasLength(4));
   });
 
   test(

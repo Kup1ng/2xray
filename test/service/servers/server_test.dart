@@ -15,7 +15,6 @@ import 'package:onexray/service/servers/catalog.dart';
 import 'package:onexray/service/servers/subscription/service.dart';
 import 'package:onexray/service/servers/subscription/model.dart';
 import 'package:onexray/service/servers/subscription/reader.dart';
-import 'package:onexray/service/connect/raw/editor.dart';
 import 'package:onexray/service/connect/raw/db.dart';
 import 'package:onexray/service/connect/compiler.dart';
 import 'package:onexray/service/connect/coordinator.dart';
@@ -942,7 +941,7 @@ void main() {
     },
   );
 
-  test('Raw copy uses the existing validation and three-item quota', () async {
+  test('Raw copy uses the existing validation beyond three items', () async {
     final profile = await _provider(db);
     final coordinator = await initialize(
       ConnectionCoordinator(
@@ -967,20 +966,10 @@ void main() {
     );
     expect(await db.coreConfigDao.allRawRowsWithData, isEmpty);
     error = '';
-    for (var index = 0; index < 3; index++) {
+    for (var index = 0; index < 4; index++) {
       await service.copyAsRaw(profile.id, name: 'Raw $index');
     }
-    await expectLater(
-      service.copyAsRaw(profile.id),
-      throwsA(
-        isA<RawEditorException>().having(
-          (error) => error.reason,
-          'reason',
-          'limit',
-        ),
-      ),
-    );
-    expect(await db.coreConfigDao.allRawRowsWithData, hasLength(3));
+    expect(await db.coreConfigDao.allRawRowsWithData, hasLength(4));
     expect(await db.coreConfigDao.searchRow(profile.id), profile);
   });
 

@@ -9,7 +9,8 @@ class RoutingProfileDao extends DatabaseAccessor<AppDatabase>
     with _$RoutingProfileDaoMixin {
   RoutingProfileDao(super.db);
 
-  static const maxProfiles = 3;
+  /// 2xray: a sanity bound only, far above real use.
+  static const maxProfiles = 1000;
 
   Future<List<RoutingProfileData>> get allRows => (select(
     routingProfile,
@@ -30,7 +31,7 @@ class RoutingProfileDao extends DatabaseAccessor<AppDatabase>
           routingProfile,
         )..addColumns([count])).getSingle();
         if (row.read(count)! >= maxProfiles) {
-          throw StateError('At most three custom routing profiles are allowed');
+          throw StateError('Too many custom routing profiles');
         }
         return into(routingProfile).insert(entry);
       });

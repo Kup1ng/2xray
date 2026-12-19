@@ -199,7 +199,7 @@ void main() {
     },
   );
   test(
-    'custom saves share one strict limit/encoding boundary; edits stay allowed',
+    'custom saves share one encoding boundary beyond three; edits stay allowed',
     () async {
       final database = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(database.close);
@@ -241,16 +241,8 @@ void main() {
       expect(roundTrip.rules.single.toJson(), state.rules.single.toJson());
       await service.save(RoutingProfileState(name: 'Two'));
       await service.save(RoutingProfileState(name: 'Three'));
-      await expectLater(
-        service.save(RoutingProfileState(name: 'Four')),
-        throwsA(
-          isA<CustomRoutingEditorException>().having(
-            (e) => e.reason,
-            'reason',
-            'limit',
-          ),
-        ),
-      );
+      await service.save(RoutingProfileState(name: 'Four'));
+      expect(await database.routingProfileDao.allRows, hasLength(4));
       await service.save(state.copyWith(id: id, name: 'Edited'));
       expect((await database.routingProfileDao.searchRow(id))!.name, 'Edited');
       expect(

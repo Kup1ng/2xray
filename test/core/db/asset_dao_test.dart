@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/db/dao/core_config.dart';
+import 'package:onexray/core/db/dao/routing_profile.dart';
 import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/core/db/database/database.dart';
 
@@ -253,11 +255,13 @@ void main() {
   );
 
   test(
-    'Raw additions enforce 0/2/3 limits atomically across mixed batches',
+    'Raw additions enforce the limit atomically across mixed batches',
     () async {
       final dao = database.coreConfigDao;
       expect(await dao.allRawRowsWithData, isEmpty);
+      const limit = CoreConfigDao.maxRawConfigs;
       expect(await dao.insertAssetRows([_config('raw'), _config('raw')]), 2);
+      await dao.insertRows(List.generate(limit - 3, (_) => _config('raw')));
       await expectLater(
         dao.insertAssetRows([
           _config('outbound'),
@@ -266,12 +270,12 @@ void main() {
         ]),
         throwsStateError,
       );
-      expect(await dao.allRawRowsWithData, hasLength(2));
+      expect(await dao.allRawRowsWithData, hasLength(limit - 1));
       expect(await dao.allOutboundRowsWithDataBySubId(0), isEmpty);
 
       await dao.insertAssetRow(_config('raw'));
       await expectLater(dao.insertAssetRow(_config('raw')), throwsStateError);
-      expect(await dao.allRawRowsWithData, hasLength(3));
+      expect(await dao.allRawRowsWithData, hasLength(limit));
     },
   );
 
@@ -279,9 +283,10 @@ void main() {
     'restored excess Raw stays editable and deletable until additions fit',
     () async {
       final dao = database.coreConfigDao;
-      await dao.insertRows(List.generate(4, (_) => _config('raw')));
+      const limit = CoreConfigDao.maxRawConfigs;
+      await dao.insertRows(List.generate(limit + 1, (_) => _config('raw')));
       final restored = await dao.allRawRowsWithData;
-      expect(restored, hasLength(4));
+      expect(restored, hasLength(limit + 1));
       await expectLater(dao.insertAssetRow(_config('raw')), throwsStateError);
       expect(
         await dao.updateRow(
@@ -295,9 +300,9 @@ void main() {
       expect((await dao.searchRow(restored.first.id))!.data, 'ZWRpdA==');
       await dao.deleteRow(restored[3]);
       await dao.deleteRow(restored[2]);
-      expect(await dao.allRawRowsWithData, hasLength(2));
+      expect(await dao.allRawRowsWithData, hasLength(limit - 1));
       await dao.insertAssetRow(_config('raw'));
-      expect(await dao.allRawRowsWithData, hasLength(3));
+      expect(await dao.allRawRowsWithData, hasLength(limit));
     },
   );
 
@@ -305,14 +310,15 @@ void main() {
     'subscription configurations do not consume the manual Raw quota',
     () async {
       final dao = database.coreConfigDao;
-      await dao.insertAssetRows(List.generate(3, (_) => _config('raw')));
+      const limit = CoreConfigDao.maxRawConfigs;
+      await dao.insertAssetRows(List.generate(limit, (_) => _config('raw')));
       expect(
         await dao.insertAssetRows(
           List.generate(5, (_) => _config('Remnawave', subId: 7)),
         ),
         5,
       );
-      expect(await dao.allRawRowsWithData, hasLength(3));
+      expect(await dao.allRawRowsWithData, hasLength(limit));
       final provider = (await database.select(database.coreConfig).get())
           .firstWhere((row) => row.type == 'Remnawave');
       expect(await dao.updateRow(provider.copyWith(favorite: true)), isTrue);
@@ -330,12 +336,16 @@ void main() {
   );
 
   test(
-    'custom routing enforces three profiles without limiting edits',
+    'custom routing enforces its profile limit without limiting edits',
     () async {
       final dao = database.routingProfileDao;
-      for (var index = 0; index < 2; index++) {
-        await dao.insertRow(_routingProfile('Profile $index'));
-      }
+      const limit = RoutingProfileDao.maxProfiles;
+      await database.batch(
+        (batch) => batch.insertAll(database.routingProfile, [
+          for (var index = 0; index < limit - 1; index++)
+            _routingProfile('Profile $index'),
+        ]),
+      );
       final additions = await Future.wait([
         for (final name in ['Third', 'Fourth'])
           dao
@@ -350,7 +360,7 @@ void main() {
       ]);
       expect(additions.where((added) => added), hasLength(1));
       final profiles = await dao.allRows;
-      expect(profiles, hasLength(3));
+      expect(profiles, hasLength(limit));
       expect(profiles.first.data, 'eyJvdXRib3VuZHMiOlt7fV19');
       expect(
         await dao.updateRow(profiles.first.copyWith(name: 'Edited')),
@@ -359,8 +369,8 @@ void main() {
       expect((await dao.searchRow(profiles.first.id))!.name, 'Edited');
       await dao.deleteRow(profiles.last.id);
       await dao.insertRow(_routingProfile('Replacement'));
-      expect(await dao.allRowsStream.first, hasLength(3));
-      expect(await dao.clear(), 3);
+      expect(await dao.allRowsStream.first, hasLength(limit));
+      expect(await dao.clear(), limit);
       expect(await dao.allRows, isEmpty);
     },
   );

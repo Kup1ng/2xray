@@ -7,6 +7,7 @@ import 'package:onexray/core/errors/json_diagnostic.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:onexray/core/db/dao/routing_profile.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/network/client.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
@@ -477,7 +478,8 @@ class ServerImportService {
     final custom = contents
         .where((item) => item.kind != ConfigurationKind.raw)
         .toList();
-    if (custom.length > 3 || contents.any((item) => item.name.trim().isEmpty)) {
+    if (custom.length > RoutingProfileDao.maxProfiles ||
+        contents.any((item) => item.name.trim().isEmpty)) {
       throw const FormatException('Invalid configuration name or count');
     }
     final assets = [for (final content in contents) ...content.assets];

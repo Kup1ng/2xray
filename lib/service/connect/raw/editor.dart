@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:onexray/core/db/dao/core_config.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/errors/failure.dart';
 import 'package:onexray/core/pigeon/constants.dart';
@@ -85,7 +86,8 @@ class RawEditorService {
     final text = parsed.text;
     final original = draft.original;
     if (original == null &&
-        (await db.coreConfigDao.allRawRowsWithData).length >= 1000) {
+        (await db.coreConfigDao.allRawRowsWithData).length >=
+            CoreConfigDao.maxRawConfigs) {
       throw const RawEditorException('limit');
     }
     final configuration = await coordinator.readForEditing();
