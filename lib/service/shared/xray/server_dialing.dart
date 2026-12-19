@@ -135,19 +135,26 @@ abstract final class ManagedServerDialing {
 
   /// Exact endpoint rules stop at the final bootstrap resolver, keeping both
   /// physical DNS transports outside the ordinary proxy/FakeDNS fallback.
+  /// [resolvers] replace the tunnel DNS addresses where port 53 is unusable.
   static List<XrayDnsServer> bootstrapServers({
     required List<String> domains,
     required String ipv4Address,
     required String ipv6Address,
     required bool ipv6,
+    List<String>? resolvers,
   }) {
     if (domains.isEmpty) return const [];
     final rules = [for (final domain in domains.toSet()) 'full:$domain'];
-    final addresses = [ipv4Address, if (ipv6) ipv6Address];
+    final addresses =
+        resolvers ??
+        [
+          for (final host in [ipv4Address, if (ipv6) ipv6Address])
+            Uri(scheme: 'tcp', host: host).toString(),
+        ];
     return [
       for (final (index, address) in addresses.indexed)
         XrayDnsServer(
-          address: Uri(scheme: 'tcp', host: address).toString(),
+          address: address,
           tag: dnsTag,
           domains: List.of(rules),
           skipFallback: true,

@@ -25,8 +25,19 @@ final class ServerDialingSettings {
     'happyEyeballs': happyEyeballs,
   };
 
-  EffectiveServerDialing effective({required bool ipv6}) {
+  /// A [splitTunnel] never leaves server names to the system strategy: the
+  /// Core's own TUN resolver asks the physical adapter's DNS on port 53, which
+  /// game accelerators such as PacketRaft block.
+  EffectiveServerDialing effective({
+    required bool ipv6,
+    bool splitTunnel = false,
+  }) {
     if (domainStrategy == ServerDomainStrategy.system) {
+      if (splitTunnel && !(ipv6 && happyEyeballs)) {
+        return EffectiveServerDialing(
+          domainStrategy: ipv6 ? 'UseIPv4v6' : 'UseIPv4',
+        );
+      }
       return ipv6 && happyEyeballs
           ? const EffectiveServerDialing(
               domainStrategy: 'UseIP',

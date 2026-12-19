@@ -98,10 +98,53 @@ void main() {
     expect(direct(split: true), [
       'tcp://94.140.14.140:5353',
       'tcp://149.112.112.112:9953',
-      'tcp://8.8.8.8',
     ]);
     expect(direct(split: false), ['tcp://8.8.8.8']);
     expect(direct(split: true, chosen: 'tcp://1.1.1.1'), ['tcp://1.1.1.1']);
+  });
+
+  test('a split tunnel resolves the server name away from port 53', () {
+    Map<String, dynamic> compile({required bool split, bool ipv6 = true}) =>
+        ConnectionCompiler.compile(
+          settings: ConnectionSettings(
+            trafficMode: TrafficMode.smart,
+            smart: SmartRoutingSettings(
+              defaultDirect: true,
+              splitTunnel: split,
+            ),
+          ),
+          entries: [node(1, address: 'vpn.example')],
+          regions: catalog,
+          options: options(platform: ConnectionPlatform.windows, ipv6: ipv6),
+        ).config;
+    Iterable<Map> bootstrap(Map config) => (config['dns']['servers'] as List)
+        .cast<Map>()
+        .where((server) => server['tag'] == 'app-dns-bootstrap');
+    Object? strategy(Map config) {
+      final entry = (config['outbounds'] as List).cast<Map>().firstWhere(
+        (outbound) => outbound['tag'] == 'app-entry-0',
+      );
+      return entry['streamSettings']?['sockopt']?['domainStrategy'];
+    }
+
+    final split = compile(split: true);
+    expect(bootstrap(split).map((server) => server['address']), [
+      'tcp://94.140.14.140:5353',
+      'tcp://149.112.112.112:9953',
+    ]);
+    for (final server in bootstrap(split)) {
+      expect(server['domains'], ['full:vpn.example']);
+    }
+    expect(bootstrap(split).last['finalQuery'], true);
+    expect(strategy(split), 'UseIPv4v6');
+    expect(strategy(compile(split: true, ipv6: false)), 'UseIPv4');
+    final rules = (split['routing']['rules'] as List).cast<Map>();
+    expect(rules.first['inboundTag'], ['app-dns-bootstrap']);
+    expect(rules.first['outboundTag'], 'direct');
+
+    final full = compile(split: false);
+    expect(bootstrap(full), isEmpty);
+    expect(strategy(full), isNull);
   });
 
   test(

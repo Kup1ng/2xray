@@ -637,7 +637,10 @@ class ConnectionCompiler {
       _applyOutboundPolicy(outbounds, options, raw: false);
       final bootstrapDomains = ManagedServerDialing.apply(
         outbounds: outbounds,
-        settings: options.dialing.effective(ipv6: options.ipv6),
+        settings: options.dialing.effective(
+          ipv6: options.ipv6,
+          splitTunnel: splitTunnel,
+        ),
       );
       outbounds.addAll([
         createFreedomOutbound(tag: 'direct').toJson(),
@@ -703,6 +706,13 @@ class ConnectionCompiler {
           ipv4Address: options.tunDnsIpv4Address,
           ipv6Address: options.tunDnsIpv6Address,
           ipv6: options.ipv6,
+          resolvers: splitTunnel
+              ? [
+                  for (final resolver
+                      in RoutingDnsSettings.splitTunnelResolvers)
+                    resolver.address,
+                ]
+              : null,
         ),
         ...?dns.servers,
       ];

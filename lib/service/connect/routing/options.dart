@@ -77,11 +77,11 @@ final class RoutingDnsSettings {
   ///
   /// Game accelerators such as PacketRaft take every packet to port 53 off the
   /// physical adapter, the Core's included, so these answer on other ports.
-  /// The ordinary address stays last for networks that block them.
+  /// The ordinary address is not a fallback: names without IPv6 ask every
+  /// resolver, and each such lookup would wait out the blocked one.
   static const splitTunnelResolvers = [
     RoutingDnsResolver(address: 'tcp://94.140.14.140:5353'),
     RoutingDnsResolver(address: 'tcp://149.112.112.112:9953'),
-    RoutingDnsResolver(address: defaultAddress),
   ];
 
   final List<RoutingDnsResolver> _proxyResolvers;
